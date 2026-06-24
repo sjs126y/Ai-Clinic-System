@@ -24,6 +24,9 @@ build/
 # Docker
 pgdata/
 
+# ML models
+models/
+
 # OS
 .DS_Store
 Thumbs.db
