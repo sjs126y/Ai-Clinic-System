@@ -23,6 +23,7 @@ async def client():
 
 # ═══════════════════════ 辅助函数 ═══════════════════════
 
+
 def _r() -> int:
     return random.randint(100000, 999999)
 
@@ -38,7 +39,9 @@ async def _register(client, role="patient", email=None):
 
 
 async def _login(client, email, password):
-    return await client.post("/api/auth/login", json={"email": email, "password": password})
+    return await client.post(
+        "/api/auth/login", json={"email": email, "password": password}
+    )
 
 
 def _auth(token):
@@ -56,7 +59,9 @@ async def _get_agent_token(client):
 async def _find_schedule(client, doc_idx=0):
     doctors = (await client.get("/api/patient/doctors")).json()
     doc = doctors[doc_idx]
-    schedules = (await client.get(f"/api/patient/schedules?doctor_id={doc['id']}")).json()
+    schedules = (
+        await client.get(f"/api/patient/schedules?doctor_id={doc['id']}")
+    ).json()
     for s in schedules:
         if s["available"] > 0:
             return s, doc
@@ -64,6 +69,7 @@ async def _find_schedule(client, doc_idx=0):
 
 
 # ═══════════════════════ 1. 基础 ═══════════════════════
+
 
 @pytest.mark.asyncio
 async def test_health(client):
@@ -73,6 +79,7 @@ async def test_health(client):
 
 
 # ═══════════════════════ 2. 认证 ═══════════════════════
+
 
 @pytest.mark.asyncio
 async def test_register_success(client):
@@ -97,7 +104,12 @@ async def test_register_duplicate_409(client):
 async def test_register_invalid_role_400(client):
     resp = await client.post(
         "/api/auth/register",
-        json={"email": f"x{_r()}@t.com", "password": "123", "name": "X", "role": "nurse"},
+        json={
+            "email": f"x{_r()}@t.com",
+            "password": "123",
+            "name": "X",
+            "role": "nurse",
+        },
     )
     assert resp.status_code == 400
 
@@ -141,10 +153,13 @@ async def test_me_no_token_401(client):
 async def test_patient_blocked_from_admin(client):
     email, pwd, _ = await _register(client)
     token = (await _login(client, email, pwd)).json()["access_token"]
-    assert (await client.get("/api/admin/stats", headers=_auth(token))).status_code == 403
+    assert (
+        await client.get("/api/admin/stats", headers=_auth(token))
+    ).status_code == 403
 
 
 # ═══════════════════════ 3. 科室 & 医生（公开） ═══════════════════════
+
 
 @pytest.mark.asyncio
 async def test_list_departments(client):
@@ -187,6 +202,7 @@ async def test_doctor_not_found_404(client):
 
 # ═══════════════════════ 4. 排班（公开） ═══════════════════════
 
+
 @pytest.mark.asyncio
 async def test_list_schedules(client):
     doc_id = (await client.get("/api/patient/doctors")).json()[0]["id"]
@@ -198,6 +214,7 @@ async def test_list_schedules(client):
 
 # ═══════════════════════ 5. 预约 ═══════════════════════
 
+
 @pytest.mark.asyncio
 async def test_create_appointment(client):
     email, pwd, _ = await _register(client)
@@ -207,8 +224,11 @@ async def test_create_appointment(client):
     resp = await client.post(
         "/api/patient/appointments",
         json={
-            "doctor_id": doc["id"], "department_id": doc["department_id"],
-            "schedule_id": s["id"], "scheduled_date": s["date"], "period": s["period"],
+            "doctor_id": doc["id"],
+            "department_id": doc["department_id"],
+            "schedule_id": s["id"],
+            "scheduled_date": s["date"],
+            "period": s["period"],
         },
         headers=_auth(token),
     )
@@ -218,10 +238,16 @@ async def test_create_appointment(client):
 
 @pytest.mark.asyncio
 async def test_appointment_no_auth_401(client):
-    resp = await client.post("/api/patient/appointments", json={
-        "doctor_id": 1, "department_id": 1,
-        "schedule_id": 1, "scheduled_date": "2026-07-01", "period": "AM",
-    })
+    resp = await client.post(
+        "/api/patient/appointments",
+        json={
+            "doctor_id": 1,
+            "department_id": 1,
+            "schedule_id": 1,
+            "scheduled_date": "2026-07-01",
+            "period": "AM",
+        },
+    )
     assert resp.status_code == 401
 
 
@@ -236,8 +262,11 @@ async def test_overbook_409(client):
         await client.post(
             "/api/patient/appointments",
             json={
-                "doctor_id": doc["id"], "department_id": doc["department_id"],
-                "schedule_id": s["id"], "scheduled_date": s["date"], "period": s["period"],
+                "doctor_id": doc["id"],
+                "department_id": doc["department_id"],
+                "schedule_id": s["id"],
+                "scheduled_date": s["date"],
+                "period": s["period"],
             },
             headers=_auth(tok),
         )
@@ -247,8 +276,11 @@ async def test_overbook_409(client):
     resp = await client.post(
         "/api/patient/appointments",
         json={
-            "doctor_id": doc["id"], "department_id": doc["department_id"],
-            "schedule_id": s["id"], "scheduled_date": s["date"], "period": s["period"],
+            "doctor_id": doc["id"],
+            "department_id": doc["department_id"],
+            "schedule_id": s["id"],
+            "scheduled_date": s["date"],
+            "period": s["period"],
         },
         headers=_auth(tok2),
     )
@@ -266,8 +298,11 @@ async def test_appointment_detail_privacy(client):
     resp = await client.post(
         "/api/patient/appointments",
         json={
-            "doctor_id": doc["id"], "department_id": doc["department_id"],
-            "schedule_id": s["id"], "scheduled_date": s["date"], "period": s["period"],
+            "doctor_id": doc["id"],
+            "department_id": doc["department_id"],
+            "schedule_id": s["id"],
+            "scheduled_date": s["date"],
+            "period": s["period"],
         },
         headers=_auth(tok_a),
     )
@@ -285,6 +320,7 @@ async def test_appointment_detail_privacy(client):
 
 
 # ═══════════════════════ 6. 管理端 ═══════════════════════
+
 
 @pytest.mark.asyncio
 async def test_admin_stats(client):
@@ -314,8 +350,10 @@ async def test_admin_create_doctor_201(client):
     resp = await client.post(
         "/api/admin/doctors",
         json={
-            "email": f"doc{_r()}@c.com", "name": f"Dr{_r()}",
-            "department_id": dept_id, "title": "主任医师",
+            "email": f"doc{_r()}@c.com",
+            "name": f"Dr{_r()}",
+            "department_id": dept_id,
+            "title": "主任医师",
         },
         headers=_auth(token),
     )
@@ -327,6 +365,7 @@ async def test_admin_create_doctor_201(client):
 async def test_admin_create_schedule_201(client):
     """修复后 date 接受 date 类型"""
     import datetime
+
     token = await _get_admin_token(client)
     doc_id = (await client.get("/api/patient/doctors")).json()[0]["id"]
     resp = await client.post(
@@ -344,6 +383,7 @@ async def test_admin_create_schedule_201(client):
 
 # ═══════════════════════ 7. Agent ═══════════════════════
 
+
 @pytest.mark.asyncio
 async def test_agent_can_create_appointment(client):
     """修复后 agent 可以帮患者创建预约"""
@@ -357,8 +397,11 @@ async def test_agent_can_create_appointment(client):
     resp = await client.post(
         "/api/patient/appointments",
         json={
-            "doctor_id": doc["id"], "department_id": doc["department_id"],
-            "schedule_id": s["id"], "scheduled_date": s["date"], "period": s["period"],
+            "doctor_id": doc["id"],
+            "department_id": doc["department_id"],
+            "schedule_id": s["id"],
+            "scheduled_date": s["date"],
+            "period": s["period"],
             "patient_id": patient_id,
         },
         headers=_auth(token),
@@ -369,11 +412,13 @@ async def test_agent_can_create_appointment(client):
 
 # ═══════════════════════ 8. RAG ═══════════════════════
 
+
 @pytest.mark.asyncio
 async def test_knowledge_embeddings_table_has_data(client):
     """23 条知识规则已编码入库"""
     from app.database import async_session
     from sqlalchemy import text
+
     async with async_session() as db:
         r = await db.execute(text("SELECT COUNT(*) FROM knowledge_embeddings"))
         assert r.scalar() == 23
@@ -383,12 +428,14 @@ async def test_knowledge_embeddings_table_has_data(client):
 async def test_rag_keyword_fallback_works(client):
     """关键词回退在 DB 无数据时也能工作"""
     from app.rag.retriever import _keyword_fallback  # noqa: E402
+
     results = _keyword_fallback(["阿莫西林", "华法林"], top_k=5)
     assert len(results) > 0
     assert results[0]["severity"] in ("严重", "警告", "禁止")
 
 
 # ═══════════════════════ 9. 边界 ═══════════════════════
+
 
 @pytest.mark.asyncio
 async def test_nonexistent_schedule_404(client):
@@ -398,8 +445,11 @@ async def test_nonexistent_schedule_404(client):
     resp = await client.post(
         "/api/patient/appointments",
         json={
-            "doctor_id": doc["id"], "department_id": doc["department_id"],
-            "schedule_id": 99999, "scheduled_date": "2026-12-01", "period": "AM",
+            "doctor_id": doc["id"],
+            "department_id": doc["department_id"],
+            "schedule_id": 99999,
+            "scheduled_date": "2026-12-01",
+            "period": "AM",
         },
         headers=_auth(token),
     )
@@ -416,8 +466,11 @@ async def test_review_blocked_for_active_appointment(client):
     resp = await client.post(
         "/api/patient/appointments",
         json={
-            "doctor_id": doc["id"], "department_id": doc["department_id"],
-            "schedule_id": s["id"], "scheduled_date": s["date"], "period": s["period"],
+            "doctor_id": doc["id"],
+            "department_id": doc["department_id"],
+            "schedule_id": s["id"],
+            "scheduled_date": s["date"],
+            "period": s["period"],
         },
         headers=_auth(token),
     )

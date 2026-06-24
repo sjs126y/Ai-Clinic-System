@@ -6,7 +6,6 @@ BGE-M3 嵌入模型 + bge-reranker 重排序
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 from sentence_transformers import SentenceTransformer, CrossEncoder
@@ -36,13 +35,9 @@ def _get_reranker() -> CrossEncoder:
 async def encode_dense(texts: list[str]) -> list[list[float]]:
     """将文本编码为稠密向量（1024-dim），归一化后适合余弦相似度"""
     model = _get_dense()
-    # sentence-transformers encode 是同步的，用线程池避免阻塞 event loop
-    embeddings = await asyncio.to_thread(
-        model.encode,
-        texts,
-        normalize_embeddings=True,
-        show_progress_bar=False,
-    )
+    # 同步调用：sentence-transformers encode 很快（<1s），
+    # 用 asyncio.to_thread 会丢失 SQLAlchemy greenlet 上下文导致 MissingGreenlet
+    embeddings = model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
     return [e.tolist() for e in embeddings]
 
 
@@ -60,7 +55,8 @@ async def rerank(
 
     reranker = _get_reranker()
     pairs = [[query, doc] for doc in documents]
-    scores = await asyncio.to_thread(reranker.predict, pairs)
+    # 同步调用：避免 asyncio.to_thread 丢失 SQLAlchemy greenlet 上下文
+    scores = reranker.predict(pairs)
 
     # 按分数降序排列
     ranked = sorted(
