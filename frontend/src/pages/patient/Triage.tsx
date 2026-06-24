@@ -1,0 +1,84 @@
+import { useState, useRef, useEffect } from "react";
+import { patientApi } from "../../api/patient";
+
+interface Message { role: "user" | "agent"; content: string; question?: { question: string; header: string; options?: { label: string; description?: string }[]; multi_select?: boolean } }
+
+export default function Triage() {
+  const [msgs, setMsgs] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
+
+  const send = async (text?: string) => {
+    const msg = text || input;
+    if (!msg.trim()) return;
+    setMsgs(prev => [...prev, { role: "user", content: msg }]);
+    setInput("");
+    setLoading(true);
+    try {
+      const r = await patientApi.startTriage(msg);
+      const d = r.data;
+      if (d.type === "question") {
+        if (d.data.message) {
+          setMsgs(prev => [...prev, { role: "agent", content: d.data.message }]);
+        } else {
+          setMsgs(prev => [...prev, { role: "agent", content: d.data.question, question: d.data }]);
+        }
+      } else if (d.type === "complete") {
+        setMsgs(prev => [...prev, { role: "agent", content: `问诊完成！推荐科室：${d.data.recommended_department}，医生：${d.data.recommended_doctor}，紧急程度：${d.data.urgency}` }]);
+      } else if (d.type === "appointment_created") {
+        setMsgs(prev => [...prev, { role: "agent", content: "预约已创建！" }]);
+      }
+    } catch {
+      setMsgs(prev => [...prev, { role: "agent", content: "预问诊服务暂不可用" }]);
+    }
+    setLoading(false);
+  };
+
+  const selectOption = (opt: string) => send(opt);
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      <h2 className="text-xl font-bold mb-4">AI 预问诊</h2>
+      <div className="bg-white border rounded-xl h-[500px] flex flex-col">
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {msgs.length === 0 && (
+            <p className="text-gray-400 text-center mt-20">请描述您的症状，AI 助手将为您推荐科室和医生</p>
+          )}
+          {msgs.map((m, i) => (
+            <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div className={`max-w-[80%] p-3 rounded-xl text-sm ${
+                m.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-800"
+              }`}>
+                {m.content}
+                {m.question?.options && m.question.options.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    {m.question.options.map((o, j) => (
+                      <button key={j} onClick={() => selectOption(o.label)}
+                        className="block w-full text-left px-3 py-2 bg-white border rounded-lg text-sm hover:border-blue-400">
+                        <span className="font-medium">{o.label}</span>
+                        {o.description && <span className="text-gray-400 ml-2">{o.description}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+          {loading && <p className="text-gray-400 text-sm">AI 正在思考...</p>}
+          <div ref={bottomRef} />
+        </div>
+        <div className="border-t p-3 flex gap-2">
+          <input className="flex-1 border rounded-lg px-3 py-2 text-sm" placeholder="输入您的回答..."
+            value={input} onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && send()} disabled={loading} />
+          <button onClick={() => send()} disabled={loading} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50">
+            发送
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

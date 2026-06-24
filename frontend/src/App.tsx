@@ -1,0 +1,55 @@
+import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import Layout from "./components/Layout";
+import Login from "./pages/Login";
+import PatientDepartments from "./pages/patient/Departments";
+import PatientDoctors from "./pages/patient/DoctorList";
+import PatientAppointments from "./pages/patient/Appointments";
+import PatientTriage from "./pages/patient/Triage";
+import DoctorDashboard from "./pages/doctor/Dashboard";
+import DoctorPrescription from "./pages/doctor/PrescriptionForm";
+import DoctorReview from "./pages/doctor/ReviewResult";
+import AdminDashboard from "./pages/admin/Dashboard";
+import AdminDepartments from "./pages/admin/Departments";
+import AdminDoctors from "./pages/admin/Doctors";
+import AdminEscalations from "./pages/admin/Escalations";
+
+function ProtectedRoute({ role, children }: { role?: string; children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" />;
+  if (role && user.role !== role) return <Navigate to="/" />;
+  return <>{children}</>;
+}
+
+function AppRoutes() {
+  const { user } = useAuth();
+  return (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
+      <Route element={<Layout />}>
+        <Route path="/patient/departments" element={<ProtectedRoute role="patient"><PatientDepartments /></ProtectedRoute>} />
+        <Route path="/patient/doctors" element={<ProtectedRoute role="patient"><PatientDoctors /></ProtectedRoute>} />
+        <Route path="/patient/appointments" element={<ProtectedRoute role="patient"><PatientAppointments /></ProtectedRoute>} />
+        <Route path="/patient/triage" element={<ProtectedRoute role="patient"><PatientTriage /></ProtectedRoute>} />
+        <Route path="/doctor/dashboard" element={<ProtectedRoute role="doctor"><DoctorDashboard /></ProtectedRoute>} />
+        <Route path="/doctor/prescription/:apptId" element={<ProtectedRoute role="doctor"><DoctorPrescription /></ProtectedRoute>} />
+        <Route path="/doctor/review/:prescriptionId" element={<ProtectedRoute role="doctor"><DoctorReview /></ProtectedRoute>} />
+        <Route path="/admin/dashboard" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
+        <Route path="/admin/departments" element={<ProtectedRoute role="admin"><AdminDepartments /></ProtectedRoute>} />
+        <Route path="/admin/doctors" element={<ProtectedRoute role="admin"><AdminDoctors /></ProtectedRoute>} />
+        <Route path="/admin/escalations" element={<ProtectedRoute role="admin"><AdminEscalations /></ProtectedRoute>} />
+        <Route path="*" element={<Navigate to={user?.role === "patient" ? "/patient/departments" : user?.role === "doctor" ? "/doctor/dashboard" : "/admin/dashboard"} />} />
+      </Route>
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <HashRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </HashRouter>
+  );
+}

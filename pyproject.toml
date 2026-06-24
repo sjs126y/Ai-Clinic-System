@@ -25,3 +25,8 @@ dev = [
     "pytest-asyncio>=1.4.0",
     "ruff>=0.15.19",
 ]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"

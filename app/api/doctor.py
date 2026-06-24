@@ -139,7 +139,13 @@ async def create_prescription(
     prescription.items = items_result.scalars().all()
 
     # 同步触发 AI 审核（简化版，生产可用 BackgroundTasks）
-    await _run_ai_review(prescription.id, db)
+    try:
+        await _run_ai_review(prescription.id, db)
+    except Exception as e:
+        # LLM 不可用时处方仍然创建成功，审核结果标记为 PENDING
+        prescription.review_outcome = None
+        prescription.review_detail = {"error": str(e), "status": "pending_review"}
+        await db.commit()
 
     await db.refresh(prescription)
     # 重新加载 items

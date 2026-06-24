@@ -1,0 +1,32 @@
+import api from "./client";
+
+export const patientApi = {
+  getDepartments: () => api.get("/patient/departments"),
+  getDoctors: (params: {
+    department_id?: number;
+    date?: string;
+    gender?: string;
+  }) => api.get("/patient/doctors", { params }),
+  getSchedules: (doctorId: number, params?: { date_from?: string }) =>
+    api.get("/patient/schedules", {
+      params: { doctor_id: doctorId, ...params },
+    }),
+  createAppointment: (data: {
+    doctor_id: number;
+    department_id: number;
+    schedule_id: number;
+    scheduled_date: string;
+    period: string;
+    patient_id?: number;
+  }) => api.post("/patient/appointments", data),
+  getMyAppointments: () => api.get("/patient/appointments"),
+  createReview: (apptId: number, data: {
+    doctor_id: number;
+    rating: number;
+    comment?: string;
+  }) => api.post(`/patient/appointments/${apptId}/review`, data),
+  startTriage: (message: string) =>
+    api.post(`/patient/triage/start`, null, { params: { message } }),
+  answerTriage: (answer: string) =>
+    api.post(`/patient/triage/answer`, null, { params: { answer } }),
+};

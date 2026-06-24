@@ -1,0 +1,37 @@
+import { useEffect, useState } from "react";
+import { useSearchParams, Link } from "react-router-dom";
+import { patientApi } from "../../api/patient";
+
+interface Doctor { id: number; title: string; specialty?: string; tags?: string[]; user: { name: string; gender: string }; department_id: number; }
+
+export default function DoctorList() {
+  const [search] = useSearchParams();
+  const deptId = Number(search.get("dept"));
+  const deptName = search.get("name") || "";
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+
+  useEffect(() => {
+    patientApi.getDoctors({ department_id: deptId }).then(r => setDoctors(r.data));
+  }, [deptId]);
+
+  return (
+    <div>
+      <h2 className="text-xl font-bold mb-4">{deptName} — 医生列表</h2>
+      {doctors.length === 0 && <p className="text-gray-400">暂无医生</p>}
+      <div className="grid gap-4">
+        {doctors.map(d => (
+          <div key={d.id} className="border rounded-lg p-4 flex justify-between items-center">
+            <div>
+              <h3 className="font-semibold">{d.user.name} <span className="text-xs text-gray-400">{d.title}</span></h3>
+              <p className="text-sm text-gray-500">{d.specialty}</p>
+              {d.tags && <div className="flex gap-1 mt-1">{d.tags.map(t => <span key={t} className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded">{t}</span>)}</div>}
+            </div>
+            <Link to={`/patient/appointments?doctor=${d.id}&name=${encodeURIComponent(d.user.name)}&dept=${deptId}`} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">
+              预约
+            </Link>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -66,9 +66,11 @@ async def dense_search(
         ORDER BY embedding <=> :query_vec
         LIMIT :top_k
     """)
+    # asyncpg 不认识 Python list，需要转成 PGVector 兼容的字符串格式
+    vec_str = "[" + ",".join(f"{v:.8f}" for v in query_vec) + "]"
     result = await db.execute(
         sql,
-        {"query_vec": query_vec, "top_k": top_k},
+        {"query_vec": vec_str, "top_k": top_k},
     )
     rows = result.fetchall()
     return [
