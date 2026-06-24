@@ -267,3 +267,38 @@ async def rag_ingest_crawled(
             status_code=404,
             detail="数据文件不存在，请先运行 python -m app.crawler",
         )
+
+
+@router.post("/rag/ingest-translated")
+async def rag_ingest_translated(
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """摄入翻译后的中文数据 data/drug_interactions_cn.json"""
+    from app.rag.ingestion import ingest_crawled_data
+
+    try:
+        total = await ingest_crawled_data(db, "data/drug_interactions_cn.json")
+        await db.commit()
+        return {"status": "ok", "ingested": total}
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="翻译数据不存在，请先运行 python -m app.translator",
+        )
+
+
+@router.post("/rag/translate")
+async def rag_translate(
+    limit: int = 50,
+    user: User = Depends(require_role(UserRole.ADMIN)),
+):
+    """触发 DeepSeek 翻译（异步后台执行）"""
+    import asyncio
+    from app.translator import translate_all
+
+    asyncio.create_task(translate_all(limit=limit))
+    return {
+        "status": "started",
+        "message": f"翻译任务已启动，将翻译前 {limit} 条",
+    }

@@ -27,6 +27,9 @@ pgdata/
 # ML models
 models/
 
+# Crawled data
+data/
+
 # Frontend
 frontend/node_modules/
 frontend/dist/

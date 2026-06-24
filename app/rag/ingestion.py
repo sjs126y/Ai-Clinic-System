@@ -397,8 +397,12 @@ async def ingest_crawled_data(db: AsyncSession, file_path: str | None = None) ->
 
     texts = [
         {
-            "text": item["text"],
-            "drugs": item["drugs"],
+            # 翻译版用 text_cn，否则用原始 text
+            "text": item.get("text_cn") or item.get("text", ""),
+            # 翻译版有精确药品对 pairs，优先用
+            "drugs": (
+                "; ".join(item["pairs"]) if item.get("pairs") else item.get("drugs", "")
+            ),
             "severity": item.get("severity", "info"),
             "source_id": f"crawler:{item.get('source_drug', '')}:{i}",
         }

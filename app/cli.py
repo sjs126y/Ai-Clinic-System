@@ -51,3 +51,32 @@ async def _crawl():
 
 def crawl():
     asyncio.run(_crawl())
+
+
+async def _translate():
+    from app.translator import translate_all
+
+    await translate_all()
+    # 自动摄入中文版
+    from app.database import async_session
+    from app.rag.ingestion import ingest_crawled_data
+
+    async with async_session() as db:
+        total = await ingest_crawled_data(db, "data/drug_interactions_cn.json")
+        print(f"已摄入 {total} 条中文翻译到知识库")
+
+
+def translate():
+    asyncio.run(_translate())
+
+
+async def _pipeline():
+    """一键：爬取 → 翻译 → 摄入"""
+    await _crawl()
+    print("\n" + "=" * 50 + "\n")
+    await _translate()
+    print("\n完成！知识库已更新。")
+
+
+def pipeline():
+    asyncio.run(_pipeline())
