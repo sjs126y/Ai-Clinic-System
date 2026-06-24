@@ -15,22 +15,21 @@ from sentence_transformers import SentenceTransformer, CrossEncoder
 _dense_model: SentenceTransformer | None = None
 _reranker: CrossEncoder | None = None
 
-DENSE_MODEL_NAME = "BAAI/bge-m3"
-RERANKER_MODEL_NAME = "BAAI/bge-reranker-v2-m3"
+DENSE_MODEL_PATH = "./models/bge-m3"
+RERANKER_MODEL_PATH = "./models/bge-reranker-v2-m3"
 
 
 def _get_dense() -> SentenceTransformer:
     global _dense_model
     if _dense_model is None:
-        _dense_model = SentenceTransformer(DENSE_MODEL_NAME)
-        # BGE-M3 默认输出 1024-dim dense + sparse lexical weights
+        _dense_model = SentenceTransformer(DENSE_MODEL_PATH, local_files_only=True)
     return _dense_model
 
 
 def _get_reranker() -> CrossEncoder:
     global _reranker
     if _reranker is None:
-        _reranker = CrossEncoder(RERANKER_MODEL_NAME)
+        _reranker = CrossEncoder(RERANKER_MODEL_PATH, local_files_only=True)
     return _reranker
 
 
