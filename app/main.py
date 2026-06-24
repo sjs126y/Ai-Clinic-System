@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from redis.asyncio import Redis
+
+from app.config import settings
+
+redis: Redis | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):  # type: ignore[arg-type]
+    global redis
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    yield
+    if redis:
+        await redis.close()
+
+
+app = FastAPI(
+    title="AI 诊所预约系统",
+    description="传统后端 + AI Agent 的医疗预约系统",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url="/docs",
+    redoc_url="/redoc",
+)
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+# 注册路由
+from app.api.auth import router as auth_router  # noqa: E402
+from app.api.patient import router as patient_router  # noqa: E402
+from app.api.doctor import router as doctor_router  # noqa: E402
+from app.api.admin import router as admin_router  # noqa: E402
+
+app.include_router(auth_router)
+app.include_router(patient_router)
+app.include_router(doctor_router)
+app.include_router(admin_router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "app.main:app", host=settings.app_host, port=settings.app_port, reload=True
+    )

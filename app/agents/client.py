@@ -1,0 +1,54 @@
+"""DeepSeek API 客户端（httpx 异步）"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+
+from app.config import settings
+
+TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+
+
+async def chat_completion(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None = None,
+    temperature: float = 0.3,
+    max_tokens: int = 2048,
+) -> dict[str, Any]:
+    """
+    调用 DeepSeek Chat Completion API。
+    返回完整响应 JSON。
+    """
+    url = f"{settings.deepseek_base_url}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {settings.deepseek_api_key}",
+        "Content-Type": "application/json",
+    }
+    payload: dict[str, Any] = {
+        "model": settings.deepseek_model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+
+    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+        resp = await client.post(url, json=payload, headers=headers)
+        resp.raise_for_status()
+        return resp.json()
+
+
+def parse_llm_json(text: str) -> dict[str, Any]:
+    """从 LLM 输出中提取 JSON（处理 markdown code block 包裹）"""
+    text = text.strip()
+    if text.startswith("```"):
+        # 去掉 ```json ... ``` 包裹
+        lines = text.split("\n")
+        lines = [line for line in lines if not line.startswith("```")]
+        text = "\n".join(lines)
+    return json.loads(text)
