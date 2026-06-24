@@ -120,18 +120,17 @@ async def create_prescription(
 
     appt.status = AppointmentStatus.PRESCRIPTION_REVIEW
     await db.commit()
-    await db.refresh(prescription)
 
-    # 重新加载 items
+    # 在 commit 后、refresh 前加载 items（避免 refresh 后 lazy load 脱离 greenlet）
     items_result = await db.execute(
         select(PrescriptionItem).where(
             PrescriptionItem.prescription_id == prescription.id
         )
     )
     prescription.items = items_result.scalars().all()
+    await db.refresh(prescription)
 
     # 用独立 event loop task 触发 AI 审核，避免 MissingGreenlet
-    # 独立 session 确保所有 async IO 在自己 greenlet 上下文中
     asyncio.create_task(_run_ai_review_standalone(prescription.id))
 
     return prescription
