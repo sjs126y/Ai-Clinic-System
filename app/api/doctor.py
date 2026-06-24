@@ -207,7 +207,7 @@ async def get_review_result(
 async def _run_ai_review(prescription_id: int, db: AsyncSession):
     """执行 AI 审核并更新处方"""
     from app.agents.review import current_review_strategy
-    from app.rag.retriever import retrieve
+    from app.rag.retriever import retrieve_by_drugs
 
     pres = (
         await db.execute(
@@ -228,7 +228,7 @@ async def _run_ai_review(prescription_id: int, db: AsyncSession):
 
     # RAG 检索
     drug_names = [i.drug_name for i in pres.items]
-    rag_context = await retrieve(drug_names, top_k=5)
+    rag_context = await retrieve_by_drugs(db, drug_names, top_k=5)
 
     # 执行审核
     result = await current_review_strategy(
