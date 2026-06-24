@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +14,12 @@ from app.models.department import Department
 from app.models.schedule import Schedule
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import ReviewOutcome
+from app.schemas.appointment import (
+    CreateDepartmentRequest,
+    CreateDoctorRequest,
+    CreateScheduleRequest,
+    UpdateDepartmentRequest,
+)
 
 router = APIRouter(prefix="/api/admin", tags=["管理端"])
 
@@ -22,7 +29,6 @@ async def get_stats(
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
-    """系统统计"""
     from sqlalchemy import func
 
     patient_count = (
@@ -51,12 +57,11 @@ async def get_stats(
 
 @router.post("/departments", status_code=201)
 async def create_department(
-    name: str,
-    description: str | None = None,
+    req: CreateDepartmentRequest,
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
-    dept = Department(name=name, description=description)
+    dept = Department(name=req.name, description=req.description)
     db.add(dept)
     await db.commit()
     await db.refresh(dept)
@@ -66,8 +71,7 @@ async def create_department(
 @router.put("/departments/{dept_id}")
 async def update_department(
     dept_id: int,
-    name: str | None = None,
-    description: str | None = None,
+    req: UpdateDepartmentRequest,
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
@@ -75,10 +79,10 @@ async def update_department(
     dept = result.scalar_one_or_none()
     if not dept:
         raise HTTPException(status_code=404, detail="科室不存在")
-    if name:
-        dept.name = name
-    if description is not None:
-        dept.description = description
+    if req.name is not None:
+        dept.name = req.name
+    if req.description is not None:
+        dept.description = req.description
     await db.commit()
     return dept
 
@@ -88,36 +92,33 @@ async def update_department(
 
 @router.post("/doctors", status_code=201)
 async def add_doctor(
-    email: str,
-    name: str,
-    department_id: int,
-    title: str,
-    specialty: str | None = None,
+    req: CreateDoctorRequest,
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
-    """管理员添加医生（创建 User + Doctor）"""
     from app.auth import hash_password
 
-    # 创建 User
     new_user = User(
-        email=email,
-        password_hash=hash_password("123456"),  # 默认密码，首次登录修改
+        email=req.email,
+        password_hash=hash_password("123456"),
         role=UserRole.DOCTOR,
-        name=name,
+        name=req.name,
     )
     db.add(new_user)
     await db.flush()
 
     doctor = Doctor(
         user_id=new_user.id,
-        department_id=department_id,
-        title=title,
-        specialty=specialty,
+        department_id=req.department_id,
+        title=req.title,
+        specialty=req.specialty,
     )
     db.add(doctor)
     await db.commit()
     await db.refresh(doctor)
+
+    # eager load user 关系以便序列化返回
+    await db.refresh(doctor, attribute_names=["user"])
     return doctor
 
 
@@ -126,18 +127,15 @@ async def add_doctor(
 
 @router.post("/schedules", status_code=201)
 async def create_schedule(
-    doctor_id: int,
-    date: str,
-    period: str,
-    max_patients: int = 20,
+    req: CreateScheduleRequest,
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     sched = Schedule(
-        doctor_id=doctor_id,
-        date=date,
-        period=period.upper(),
-        max_patients=max_patients,
+        doctor_id=req.doctor_id,
+        date=req.date,
+        period=req.period.upper(),
+        max_patients=req.max_patients,
         booked_count=0,
     )
     db.add(sched)
@@ -154,8 +152,6 @@ async def list_escalations(
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
-    """查看所有被驳回 3 次的处方"""
-
     result = await db.execute(
         select(Appointment)
         .options(joinedload(Appointment.prescription))
@@ -172,7 +168,6 @@ async def resolve_escalation(
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
-    """管理员裁决升级处方"""
     result = await db.execute(
         select(Appointment).where(Appointment.id == appointment_id)
     )
@@ -188,7 +183,6 @@ async def resolve_escalation(
             appt.prescription.review_outcome = ReviewOutcome.NORMAL
         appt.block_count = 0
     elif decision == "reject":
-        # 医生可再次重开
         appt.status = AppointmentStatus.IN_CONSULTATION
         appt.block_count = 0
     else:

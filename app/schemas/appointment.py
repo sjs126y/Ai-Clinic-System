@@ -31,6 +31,7 @@ class CreateAppointmentRequest(BaseModel):
     schedule_id: int
     scheduled_date: datetime.date
     period: str
+    patient_id: int | None = None  # AI Agent 可指定患者 ID，普通患者忽略
 
 
 class AppointmentOut(BaseModel):
@@ -52,6 +53,34 @@ class AppointmentDetailOut(AppointmentOut):
     patient: "UserOut | None" = None  # noqa: F821
     doctor: "DoctorOut | None" = None  # noqa: F821
     prescription: "PrescriptionOut | None" = None  # noqa: F821
+
+
+# ─── Admin 请求体 ───
+
+
+class CreateDepartmentRequest(BaseModel):
+    name: str
+    description: str | None = None
+
+
+class UpdateDepartmentRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+
+
+class CreateDoctorRequest(BaseModel):
+    email: str
+    name: str
+    department_id: int
+    title: str
+    specialty: str | None = None
+
+
+class CreateScheduleRequest(BaseModel):
+    doctor_id: int
+    date: datetime.date
+    period: str
+    max_patients: int = 20
 
 
 from app.schemas.auth import UserOut, DoctorOut  # noqa: E402

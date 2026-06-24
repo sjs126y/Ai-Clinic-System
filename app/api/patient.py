@@ -126,8 +126,13 @@ async def create_appointment(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if user.role != UserRole.PATIENT:
-        raise HTTPException(status_code=403, detail="仅患者可预约")
+    if user.role == UserRole.ADMIN and req.patient_id:
+        # AI Agent / 管理员代患者创建预约
+        actual_patient_id = req.patient_id
+    elif user.role == UserRole.PATIENT:
+        actual_patient_id = user.id
+    else:
+        raise HTTPException(status_code=403, detail="仅患者或管理员可预约")
 
     # SELECT FOR UPDATE 防超卖（不使用 begin()，session 已有隐式事务）
     result = await db.execute(
@@ -142,7 +147,7 @@ async def create_appointment(
     schedule.booked_count += 1
 
     appointment = Appointment(
-        patient_id=user.id,
+        patient_id=actual_patient_id,
         doctor_id=req.doctor_id,
         department_id=req.department_id,
         scheduled_date=req.scheduled_date,
