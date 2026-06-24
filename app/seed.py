@@ -181,39 +181,16 @@ async def seed(db: AsyncSession):
 
 
 async def _embed_knowledge(db: AsyncSession):
-    """将 23 条药品相互作用规则编码存入 PGVector"""
-    from app.rag.knowledge import KNOWLEDGE_RULES
-    from app.rag.models import KnowledgeEmbedding
-    from app.rag.embedding import encode_dense
+    """将 23 条药品相互作用规则编码存入 PGVector（通过 ingestion 管线）"""
+    from app.rag.ingestion import get_embedding_count, clear_and_reingest
 
-    # 检查是否已有数据
-    from sqlalchemy import func
-
-    count = (
-        await db.execute(select(func.count()).select_from(KnowledgeEmbedding))
-    ).scalar()
-    if count and count > 0:
-        print(f"知识嵌入已存在 ({count} 条)，跳过")
+    count = await get_embedding_count(db)
+    if count > 0:
+        print(f"知识嵌入已存在 ({count} 条)，跳过。如需重建请调 API reingest")
         return
 
-    texts = [r["rule"] for r in KNOWLEDGE_RULES]
-    print(f"正在编码 {len(texts)} 条知识规则...")
-
-    embeddings = await encode_dense(texts)
-    print("编码完成，写入数据库...")
-
-    for i, rule in enumerate(KNOWLEDGE_RULES):
-        ke = KnowledgeEmbedding(
-            text=rule["rule"],
-            drugs=rule["drugs"],
-            severity=rule["severity"],
-            source_rule_id=str(i),
-            embedding=embeddings[i],
-        )
-        db.add(ke)
-
-    await db.flush()
-    print(f"知识嵌入写入完成: {len(KNOWLEDGE_RULES)} 条")
+    total = await clear_and_reingest(db)
+    print(f"知识嵌入写入完成: {total} 条")
 
 
 async def main():

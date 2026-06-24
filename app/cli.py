@@ -1,0 +1,32 @@
+"""CLI 工具：种子数据 + RAG 摄入"""
+
+from __future__ import annotations
+
+import asyncio
+
+
+async def _seed():
+    from app.database import async_session
+    from app.seed import seed
+
+    async with async_session() as db:
+        await seed(db)
+
+
+async def _reingest():
+    from app.database import async_session
+    from app.rag.ingestion import clear_and_reingest, get_embedding_count
+
+    async with async_session() as db:
+        count = await get_embedding_count(db)
+        print(f"当前知识库: {count} 条")
+        total = await clear_and_reingest(db)
+        print(f"重建完成: {total} 条")
+
+
+def seed():
+    asyncio.run(_seed())
+
+
+def reingest():
+    asyncio.run(_reingest())

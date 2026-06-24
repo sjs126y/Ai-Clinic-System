@@ -190,3 +190,61 @@ async def resolve_escalation(
 
     await db.commit()
     return {"status": "ok", "decision": decision}
+
+
+# ─── RAG 知识库管理 ───
+
+
+@router.post("/rag/reingest")
+async def rag_reingest(
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """重建知识库嵌入（清空 + 重新编码 23 条规则）"""
+    from app.rag.ingestion import clear_and_reingest, get_embedding_count
+
+    before = await get_embedding_count(db)
+    total = await clear_and_reingest(db)
+    await db.commit()
+    return {"before": before, "after": total, "status": "ok"}
+
+
+@router.get("/rag/stats")
+async def rag_stats(
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """查看知识库统计"""
+    from app.rag.ingestion import get_embedding_count
+    from sqlalchemy import func
+    from app.rag.models import KnowledgeEmbedding
+
+    count = await get_embedding_count(db)
+    drugs_result = await db.execute(select(func.distinct(KnowledgeEmbedding.drugs)))
+    all_drugs = set()
+    for row in drugs_result.fetchall():
+        for d in row[0].split(", "):
+            if d.strip():
+                all_drugs.add(d.strip())
+
+    return {
+        "total_embeddings": count,
+        "unique_drugs": len(all_drugs),
+        "drugs": sorted(all_drugs),
+    }
+
+
+@router.post("/rag/upload")
+async def rag_upload(
+    path: str,
+    drugs: str = "",
+    severity: str = "info",
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """上传文档到知识库（PDF/MD/TXT/HTML/JSON）"""
+    from app.rag.ingestion import ingest_document
+
+    total = await ingest_document(db, path, drugs=drugs, severity=severity)
+    await db.commit()
+    return {"status": "ok", "chunks_ingested": total, "path": path}
