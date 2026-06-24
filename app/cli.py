@@ -30,3 +30,24 @@ def seed():
 
 def reingest():
     asyncio.run(_reingest())
+
+
+async def _crawl():
+    from app.crawler import crawl_all, save_results, print_stats
+
+    print("开始爬取 OpenFDA...")
+    interactions = await crawl_all(limit_per_drug=5)
+    if interactions:
+        await save_results(interactions)
+        print_stats(interactions)
+        # 自动摄入
+        from app.database import async_session
+        from app.rag.ingestion import ingest_crawled_data
+
+        async with async_session() as db:
+            total = await ingest_crawled_data(db)
+            print(f"已摄入 {total} 条到知识库")
+
+
+def crawl():
+    asyncio.run(_crawl())

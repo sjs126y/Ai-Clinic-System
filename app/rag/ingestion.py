@@ -381,6 +381,44 @@ async def clear_and_reingest(db: AsyncSession) -> int:
     return total
 
 
+async def ingest_crawled_data(db: AsyncSession, file_path: str | None = None) -> int:
+    """摄入爬虫产出的 drug_interactions.json"""
+    if file_path is None:
+        file_path = "data/drug_interactions.json"
+
+    import json
+
+    path = Path(file_path)
+    if not path.exists():
+        raise FileNotFoundError(f"数据文件不存在: {file_path}")
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    items = data.get("items", data) if isinstance(data, dict) else data
+
+    texts = [
+        {
+            "text": item["text"],
+            "drugs": item["drugs"],
+            "severity": item.get("severity", "info"),
+            "source_id": f"crawler:{item.get('source_drug', '')}:{i}",
+        }
+        for i, item in enumerate(items)
+    ]
+
+    # 增量：跳过已存在的
+    from sqlalchemy import select, func
+
+    existing_count = (
+        await db.execute(select(func.count()).select_from(KnowledgeEmbedding))
+    ).scalar() or 0
+
+    total = await ingest_texts(db, texts, chunk=False)
+    await db.commit()
+
+    print(f"摄入完成: {total} 条 (知识库: {existing_count} → {existing_count + total})")
+    return total
+
+
 async def get_embedding_count(db: AsyncSession) -> int:
     """查询当前知识库条目数"""
     result = await db.execute(select(func.count()).select_from(KnowledgeEmbedding))

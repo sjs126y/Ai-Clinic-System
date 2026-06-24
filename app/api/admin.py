@@ -248,3 +248,22 @@ async def rag_upload(
     total = await ingest_document(db, path, drugs=drugs, severity=severity)
     await db.commit()
     return {"status": "ok", "chunks_ingested": total, "path": path}
+
+
+@router.post("/rag/ingest-crawled")
+async def rag_ingest_crawled(
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """摄入爬虫产出的 data/drug_interactions.json"""
+    from app.rag.ingestion import ingest_crawled_data
+
+    try:
+        total = await ingest_crawled_data(db)
+        await db.commit()
+        return {"status": "ok", "ingested": total}
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="数据文件不存在，请先运行 python -m app.crawler",
+        )
