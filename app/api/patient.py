@@ -13,7 +13,7 @@ from app.models.department import Department
 from app.models.schedule import Schedule
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.review import Review
-from app.main import redis
+from app import main as _main  # 动态取 redis，避免模块初始化时绑定 None
 from app.schemas.auth import DoctorPublic
 from app.schemas.appointment import (
     AppointmentOut,
@@ -252,11 +252,11 @@ async def start_triage(
     """开始或继续 AI 预问诊，返回 Agent 的下一步"""
     import json
 
-    if not redis:
+    if not _main.redis:
         raise HTTPException(status_code=503, detail="Redis 不可用")
 
     session_key = f"triage:{user.id}"
-    raw = await redis.get(session_key)
+    raw = await _main.redis.get(session_key)
     history = json.loads(raw) if raw else []
 
     from app.agents.triage import run_triage
@@ -276,7 +276,7 @@ async def start_triage(
     # 添加 assistant 回复到历史
     if result["type"] == "question" and "message" in result["data"]:
         new_history.append({"role": "assistant", "content": result["data"]["message"]})
-    await redis.set(
+    await _main.redis.set(
         session_key, json.dumps(new_history[-50:], ensure_ascii=False), ex=1800
     )
 

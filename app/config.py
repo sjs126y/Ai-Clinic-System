@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://clinic:clinic123@localhost:5432/ai_clinic"
 
     # Redis
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = "redis://localhost:6379/0?protocol=2"
 
     # JWT
     jwt_secret: str = "change-me"

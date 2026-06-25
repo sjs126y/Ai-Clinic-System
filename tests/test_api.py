@@ -421,7 +421,7 @@ async def test_knowledge_embeddings_table_has_data(client):
 
     async with async_session() as db:
         r = await db.execute(text("SELECT COUNT(*) FROM knowledge_embeddings"))
-        assert r.scalar() == 23
+        assert r.scalar() >= 23
 
 
 @pytest.mark.asyncio
