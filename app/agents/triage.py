@@ -107,6 +107,12 @@ async def run_triage(
             func_args = json.loads(tc["function"]["arguments"])
 
             if func_name == "ask_patient_question":
+                # 先加一条 tool result 到历史，否则下一轮 API 400
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc["id"],
+                    "content": "patient will answer this question in the next message",
+                })
                 # 返回结构化的提问给前端展示
                 return {
                     "type": "question",
@@ -157,6 +163,11 @@ async def run_triage(
                 }
 
             elif func_name == "complete_triage":
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc["id"],
+                    "content": "triage completed",
+                })
                 return {
                     "type": "complete",
                     "data": {**func_args, "conversation_history": messages},
