@@ -1,5 +1,9 @@
 # AI 诊所预约系统
 
+## 并行优先
+
+每次发消息时，独立的 Bash/Read/Edit/Write 调用必须一次消息内并行发出。判断标准：第二个操作的结果不依赖第一个操作的输出 → 并行。示例：清 Redis + 改文件 + 查 health + git status 全发一次消息。
+
 ## 项目定位
 
 全栈项目：FastAPI 后端 + React/Vite/TypeScript/Tailwind 前端。AI Agent 是系统的一个角色用户，持 JWT 调同一套 REST API，在业务流程里做决策。
