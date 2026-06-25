@@ -60,12 +60,22 @@
 
 ## Git 规范
 
+- **commit message 必须详细**：写清楚改了哪个文件、为什么改、怎么修的。格式：`type: what changed — why`。示例：
+  ```
+  fix: remove hardcoded admin credentials from Login.tsx
+  
+  Login page footer displayed "测试: admin@clinic.ai / admin123" visible
+  to any visitor. Deleted the line. Added client-side validation
+  (email format, password min length, name required on register).
+  ```
+  不要写 `fix: some bugs` 这种废话。
 - **commit 前必须跑测试**：`pytest` 全绿再提交。测试默认只验证不改代码——发现问题先报告，确认后再修。
 - **commit 前格式化**：`ruff format . && ruff check .`
 - **先建分支再写代码**：`git checkout -b feat/xxx`
-- **commit message 用英文**，格式：`feat: xxx` / `fix: xxx` / `refactor: xxx`
+- **commit message 用英文**
 - **不要 commit 到 main**：main 只接受 merge
 - **.env 不能提交**，提供 .env.example
+- **修完代码默认重启服务**：改完 backend 后自动跑 `bash scripts/dev.sh` 重启，不要问用户要不要重启。
 
 ## 开发服务管理
 
