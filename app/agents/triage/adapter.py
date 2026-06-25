@@ -42,14 +42,13 @@ class TriageAdapter:
 
     async def run(self, user_id: int, message: str, profile_json: dict | None = None) -> dict:
         """执行一轮预问诊，返回前端可用格式"""
-        # 如果是首轮且有 profile，注入到 memory
+        profile_text = None
         if profile_json:
             existing = await self.memory.load(str(user_id))
             if not existing:
                 profile_text = f"患者已有基础信息：{json.dumps(profile_json, ensure_ascii=False)}"
-                await self.memory.save(str(user_id), [{"role": "system", "content": profile_text}])
 
-        resp: AgentResponse = await self.harness.run(str(user_id), message)
+        resp: AgentResponse = await self.harness.run(str(user_id), message, profile_text)
 
         if resp.type == "tool" and resp.tool_name == "ask_patient_question":
             return {"type": "question", "data": resp.data}

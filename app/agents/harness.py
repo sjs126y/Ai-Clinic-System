@@ -13,7 +13,7 @@ from typing import Any
 from app.agents.client import chat_completion
 from app.agents.memory import MemoryProvider
 from app.agents.tool_registry import ToolRegistry
-from app.agents.types import AgentResponse, HarnessConfig
+from app.agents.types import AgentResponse, HarnessConfig, ToolResult
 
 
 class Harness:
@@ -31,9 +31,11 @@ class Harness:
         self.memory = memory
         self.config = config or HarnessConfig()
 
-    async def run(self, user_id: str, message: str) -> AgentResponse:
+    async def run(
+        self, user_id: str, message: str, profile_text: str | None = None
+    ) -> AgentResponse:
         """执行一轮对话"""
-        messages = await self._build_messages(user_id, message)
+        messages = await self._build_messages(user_id, message, profile_text)
 
         for step in range(self.config.max_steps):
             # 清理危险的 tool_calls（防御）
@@ -55,14 +57,16 @@ class Harness:
             tool_calls = msg.get("tool_calls")
             if not tool_calls:
                 # 纯文本回复
-                await self.memory.save(user_id, messages)
+                save_msgs = [m for m in messages if m.get("role") != "system"]
+                await self.memory.save(user_id, save_msgs)
                 return AgentResponse(
                     type="text",
                     content=msg.get("content", ""),
                 )
 
-            # 执行 tool calls
+            # 执行 tool calls — 全部执行完再决定是否停止
             tool_results: list[dict] = []
+            stop_result: ToolResult | None = None
             for tc in tool_calls:
                 func_name = tc["function"]["name"]
                 func_args = json.loads(tc["function"]["arguments"])
@@ -73,40 +77,48 @@ class Harness:
                     "tool_call_id": tc["id"],
                     "content": json.dumps(result.data, ensure_ascii=False),
                 }
-
-                if result.stops_loop:
-                    # 需要外部干预 → 保存历史（含 tool result），退出
-                    messages.append(tool_msg)
-                    await self.memory.save(user_id, messages)
-                    return AgentResponse(
-                        type="tool",
-                        tool_name=func_name,
-                        data=result.data,
-                    )
-
-                # 非停止工具：收集结果，循环结束后统一喂回 LLM
                 tool_results.append(tool_msg)
 
-            # 喂回 LLM 继续推理
+                if result.stops_loop:
+                    stop_result = result  # 记下，但不提前退出
+
+            # 所有 tool results 一次性写入 messages
             messages.extend(tool_results)
 
+            # 有停止型工具 → 保存历史，返回
+            if stop_result is not None:
+                save_msgs = [m for m in messages if m.get("role") != "system"]
+                await self.memory.save(user_id, save_msgs)
+                return AgentResponse(
+                    type="tool",
+                    tool_name=tool_calls[-1]["function"]["name"],
+                    data=stop_result.data,
+                )
+
+            # 全部是非停止工具 → 结果喂回 LLM 继续推理
+
         # 超出 max_steps
-        await self.memory.save(user_id, messages)
+        save_msgs = [m for m in messages if m.get("role") != "system"]
+        await self.memory.save(user_id, save_msgs)
         return AgentResponse(
             type="max_steps",
             content="感谢您的描述。我需要更多信息来做出准确的推荐，请再详细说明一下您的主要症状。",
         )
 
     async def _build_messages(
-        self, user_id: str, message: str
+        self, user_id: str, message: str, profile_text: str | None = None
     ) -> list[dict[str, Any]]:
-        """构建消息列表：system_prompt + 历史 + 新消息"""
+        """构建消息列表：system_prompt（+ 可选 profile） + 历史（不含 system） + 新消息"""
         messages = [{"role": "system", "content": self.system_prompt}]
 
-        # 注入患者 profile（如果 Redis 历史第一条是 system 类型则追加）
+        if profile_text:
+            messages.append({"role": "system", "content": profile_text})
+
         history = await self.memory.load(user_id)
+        # 不加载历史中的 system 消息（harness 自己提供 system_prompt + profile）
         for entry in history:
-            messages.append(entry)
+            if entry.get("role") != "system":
+                messages.append(entry)
 
         messages.append({"role": "user", "content": message})
         return messages
