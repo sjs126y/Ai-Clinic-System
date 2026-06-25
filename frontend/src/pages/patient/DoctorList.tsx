@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams, Link, createSearchParams } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { patientApi } from "../../api/patient";
 
 interface Doctor { id: number; title: string; specialty?: string; tags?: string[]; user: { name: string; gender: string }; department_id: number; }
@@ -78,10 +78,7 @@ export default function DoctorList() {
                 <span className="text-gray-400 text-sm flex-shrink-0 ml-4">暂不可约</span>
               ) : (
                 <Link
-                  to={{
-                    pathname: "/patient/appointments",
-                    search: createSearchParams({ doctor: String(d.id), name: d.user.name, dept: String(deptId) }).toString(),
-                  }}
+                  to={`/patient/appointments?doctor=${d.id}&name=${encodeURIComponent(d.user.name)}&dept=${deptId}`}
                   className="flex-shrink-0 ml-4 bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
                 >
                   预约

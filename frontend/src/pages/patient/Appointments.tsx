@@ -97,7 +97,7 @@ export default function Appointments() {
             </div>
           )}
           <div className="space-y-3">
-            {myAppts.map(a => (
+            {myAppts.filter(a => a.status !== "PENDING").map(a => (
               <div key={a.id} className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center justify-between hover:shadow-sm transition-shadow">
                 <div className="flex items-center gap-4 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-500 text-sm font-bold flex-shrink-0">
