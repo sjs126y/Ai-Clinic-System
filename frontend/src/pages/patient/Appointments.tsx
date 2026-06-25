@@ -4,15 +4,17 @@ import { patientApi } from "../../api/patient";
 import { statusLabel, statusColor } from "../../components/StatusBadge";
 import Loading from "../../components/Loading";
 
-interface Schedule { id: number; date: string; period: string; available: number; }
+interface Slot { id: number; date: string; period: string; available: number; }
 interface MyAppt { id: number; doctor_id: number; department_id: number; scheduled_date: string; period: string; status: string; block_count: number; created_at: string; doctor?: { user?: { name?: string } }; department?: { name?: string }; }
+
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 export default function Appointments() {
   const [search] = useSearchParams();
   const doctorId = Number(search.get("doctor"));
   const doctorName = search.get("name") || "";
   const deptId = Number(search.get("dept"));
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [slots, setSlots] = useState<Slot[]>([]);
   const [myAppts, setMyAppts] = useState<MyAppt[]>([]);
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
@@ -20,69 +22,114 @@ export default function Appointments() {
   useEffect(() => {
     setLoading(true);
     patientApi.getMyAppointments().then(r => { setMyAppts(r.data); setLoading(false); });
-    if (doctorId) patientApi.getSchedules(doctorId, { days: 7 }).then(r => setSchedules(r.data));
+    if (doctorId) patientApi.getSchedules(doctorId, { days: 7 }).then(r => setSlots(r.data));
   }, [doctorId]);
 
   const book = async (schedId: number, date: string, period: string) => {
     try {
       await patientApi.createAppointment({ doctor_id: doctorId, department_id: deptId, schedule_id: schedId, scheduled_date: date, period });
       setMsg("预约成功！");
-      patientApi.getSchedules(doctorId, { days: 7 }).then(r => setSchedules(r.data));
+      patientApi.getSchedules(doctorId, { days: 7 }).then(r => setSlots(r.data));
       patientApi.getMyAppointments().then(r => setMyAppts(r.data));
     } catch { setMsg("预约失败，可能已约满"); }
   };
 
+  // Group slots by date
+  const slotGroups: Record<string, Slot[]> = {};
+  slots.forEach(s => {
+    if (!slotGroups[s.date]) slotGroups[s.date] = [];
+    slotGroups[s.date].push(s);
+  });
+
   return (
-    <div className="space-y-6">
-      {msg && <div className="bg-green-50 text-green-700 px-4 py-2 rounded-lg">{msg}</div>}
+    <div className="max-w-3xl mx-auto space-y-6">
+      {msg && <div className="bg-green-50 text-green-700 px-4 py-3 rounded-xl text-sm">{msg}</div>}
+
       {doctorId ? (
         <>
-          <h2 className="text-xl font-bold">选择时段 — {doctorName}</h2>
-          <div className="grid grid-cols-3 md:grid-cols-5 gap-3">
-            {schedules.map(s => (
-              <button key={s.id} onClick={() => book(s.id, s.date, s.period)}
-                disabled={s.available <= 0}
-                className={`p-3 rounded-lg border text-sm ${s.available > 0 ? "border-blue-200 hover:border-blue-500 hover:bg-blue-50" : "bg-gray-100 text-gray-400 cursor-not-allowed"}`}>
-                <div className="font-medium">{s.date}</div>
-                <div>{s.period === "AM" ? "上午" : "下午"}</div>
-                <div className="text-xs text-gray-400">余{s.available}</div>
-              </button>
-            ))}
+          <div className="mb-6">
+            <h2 className="text-2xl font-bold text-gray-800">选择时段</h2>
+            <p className="text-gray-400 text-sm mt-1">{doctorName} · 未来 7 天</p>
+          </div>
+          <div className="space-y-4">
+            {Object.keys(slotGroups).sort().map(date => {
+              const d = new Date(date);
+              const label = `${date} ${WEEKDAYS[d.getDay()]}`;
+              const slotsForDay = slotGroups[date];
+              return (
+                <div key={date} className="bg-white rounded-2xl border border-gray-100 p-4">
+                  <h3 className="font-medium text-gray-700 mb-3">{label}</h3>
+                  <div className="flex gap-3">
+                    {slotsForDay.map(s => (
+                      <button
+                        key={s.id}
+                        onClick={() => book(s.id, s.date, s.period)}
+                        disabled={s.available <= 0}
+                        className={`flex-1 py-3 px-4 rounded-xl text-sm font-medium transition-all ${
+                          s.available > 0
+                            ? "bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
+                            : "bg-gray-50 text-gray-300 cursor-not-allowed border border-gray-100"
+                        }`}
+                      >
+                        <div>{s.period === "AM" ? "上午" : "下午"}</div>
+                        <div className="text-xs mt-0.5 opacity-70">
+                          {s.available > 0 ? `余 ${s.available}` : "已满"}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </>
       ) : (
         <>
-          <h2 className="text-xl font-bold">我的预约</h2>
+          <div className="mb-6">
+            <h2 className="text-2xl font-bold text-gray-800">我的预约</h2>
+          </div>
           {loading && <Loading />}
           {!loading && myAppts.length === 0 && (
-            <div className="text-center py-12 text-gray-400">暂无预约，请先选择科室和医生</div>
-          )}
-          {myAppts.map(a => (
-            <div key={a.id} className="border rounded-lg p-4 flex justify-between items-start">
-              <div className="space-y-1">
-                <div className="flex items-center gap-3">
-                  <span className="font-semibold">{a.scheduled_date} {a.period === "AM" ? "上午" : "下午"}</span>
-                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusColor(a.status)}`}>{statusLabel(a.status)}</span>
-                </div>
-                <div className="text-sm text-gray-500">
-                  {a.department?.name && <span>科室: {a.department.name}</span>}
-                  {a.doctor?.user?.name && <span className="ml-3">医生: {a.doctor.user.name}</span>}
-                  {a.block_count > 0 && <span className="ml-3 text-red-500">AI 驳回 {a.block_count} 次</span>}
-                </div>
-                {a.created_at && <div className="text-xs text-gray-400">创建于 {new Date(a.created_at).toLocaleString()}</div>}
-              </div>
-              {a.status === "CONFIRMED" && (
-                <button
-                  onClick={async () => {
-                    try { await patientApi.cancelAppointment(a.id); patientApi.getMyAppointments().then(r => setMyAppts(r.data)); } catch { setMsg("取消失败"); }
-                  }}
-                  className="text-red-500 text-sm hover:text-red-700 flex-shrink-0"
-                >
-                  取消预约
-                </button>
-              )}
+            <div className="text-center py-16">
+              <p className="text-4xl mb-3">📋</p>
+              <p className="text-gray-400">暂无预约</p>
+              <p className="text-gray-300 text-sm mt-1">选择科室和医生开始预约</p>
             </div>
-          ))}
+          )}
+          <div className="space-y-3">
+            {myAppts.map(a => (
+              <div key={a.id} className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center justify-between hover:shadow-sm transition-shadow">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-500 text-sm font-bold flex-shrink-0">
+                    {a.period === "AM" ? "上" : "下"}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-gray-800">{a.scheduled_date}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(a.status)}`}>
+                        {statusLabel(a.status)}
+                      </span>
+                    </div>
+                    <div className="text-sm text-gray-500 mt-0.5">
+                      {a.department?.name && <span>{a.department.name}</span>}
+                      {a.doctor?.user?.name && <span className="ml-2">· {a.doctor.user.name}</span>}
+                    </div>
+                    {a.block_count > 0 && <div className="text-xs text-red-500 mt-0.5">AI 驳回 {a.block_count} 次</div>}
+                  </div>
+                </div>
+                {a.status === "CONFIRMED" && (
+                  <button
+                    onClick={async () => {
+                      try { await patientApi.cancelAppointment(a.id); patientApi.getMyAppointments().then(r => setMyAppts(r.data)); } catch { setMsg("取消失败"); }
+                    }}
+                    className="text-gray-400 hover:text-red-500 text-sm flex-shrink-0 ml-3 transition-colors"
+                  >
+                    取消
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </>
       )}
     </div>

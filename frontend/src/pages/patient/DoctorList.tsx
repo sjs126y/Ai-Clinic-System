@@ -4,6 +4,12 @@ import { patientApi } from "../../api/patient";
 
 interface Doctor { id: number; title: string; specialty?: string; tags?: string[]; user: { name: string; gender: string }; department_id: number; }
 
+const TITLE_COLORS: Record<string, string> = {
+  "主任医师": "bg-blue-100 text-blue-700",
+  "副主任医师": "bg-indigo-100 text-indigo-700",
+  "主治医师": "bg-green-100 text-green-700",
+};
+
 export default function DoctorList() {
   const [search] = useSearchParams();
   const deptId = Number(search.get("dept"));
@@ -18,7 +24,6 @@ export default function DoctorList() {
       const r = await patientApi.getDoctors({ department_id: deptId });
       const docs: Doctor[] = r.data;
       setDoctors(docs);
-      // Fetch schedules for each doctor (7-day window)
       const results = await Promise.allSettled(
         docs.map(d => patientApi.getSchedules(d.id, { days: 7 }))
       );
@@ -34,32 +39,50 @@ export default function DoctorList() {
   }, [deptId]);
 
   return (
-    <div>
-      <h2 className="text-xl font-bold mb-4">{deptName} — 医生列表</h2>
-      {loading && <p className="text-gray-400">加载中...</p>}
-      {!loading && doctors.length === 0 && <p className="text-gray-400">暂无医生</p>}
-      <div className="grid gap-4">
+    <div className="max-w-3xl mx-auto">
+      <div className="mb-6">
+        <Link to="/patient/departments" className="text-sm text-blue-500 hover:text-blue-700 mb-2 inline-block">← 返回科室列表</Link>
+        <h2 className="text-2xl font-bold text-gray-800">{deptName}</h2>
+        <p className="text-gray-400 text-sm mt-1">{loading ? "加载中..." : `${doctors.length} 位医生`}</p>
+      </div>
+
+      <div className="space-y-4">
         {doctors.map(d => {
-          const hasNoSchedule = noSchedule.has(d.id);
+          const noSched = noSchedule.has(d.id);
           return (
-            <div key={d.id} className="border rounded-lg p-4 flex justify-between items-center">
-              <div>
-                <h3 className="font-semibold">
-                  {d.user.name} <span className="text-xs text-gray-400">{d.title}</span>
-                  {hasNoSchedule && <span className="text-xs text-orange-500 ml-2">暂无排班</span>}
-                </h3>
-                <p className="text-sm text-gray-500">{d.specialty}</p>
-                {d.tags && <div className="flex gap-1 mt-1">{d.tags.map(t => <span key={t} className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded">{t}</span>)}</div>}
+            <div key={d.id} className="bg-white rounded-2xl border border-gray-100 p-5 flex items-center justify-between hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-11 h-11 rounded-full bg-blue-50 flex items-center justify-center text-blue-500 font-bold text-lg flex-shrink-0">
+                  {d.user.name[0]}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Link to={`/patient/doctors/${d.id}`} className="font-semibold text-gray-800 hover:text-blue-600 transition-colors">{d.user.name}</Link>
+                    <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${TITLE_COLORS[d.title] || "bg-gray-100 text-gray-600"}`}>
+                      {d.title}
+                    </span>
+                    {d.user.gender && (
+                      <span className="text-xs text-gray-400">{d.user.gender === "M" ? "男" : "女"}</span>
+                    )}
+                  </div>
+                  <p className="text-sm text-gray-500 mt-1 truncate">{d.specialty}</p>
+                  {d.tags && d.tags.length > 0 && (
+                    <div className="flex gap-1 mt-1.5 flex-wrap">
+                      {d.tags.map(t => <span key={t} className="text-xs bg-gray-50 text-gray-500 px-2 py-0.5 rounded-full border border-gray-100">{t}</span>)}
+                    </div>
+                  )}
+                </div>
               </div>
-              {hasNoSchedule ? (
-                <span className="text-gray-400 text-sm">暂不可约</span>
+
+              {noSched ? (
+                <span className="text-gray-400 text-sm flex-shrink-0 ml-4">暂不可约</span>
               ) : (
                 <Link
                   to={{
                     pathname: "/patient/appointments",
                     search: createSearchParams({ doctor: String(d.id), name: d.user.name, dept: String(deptId) }).toString(),
                   }}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700"
+                  className="flex-shrink-0 ml-4 bg-blue-600 text-white px-5 py-2.5 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
                 >
                   预约
                 </Link>
