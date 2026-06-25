@@ -9,6 +9,7 @@ import PatientTriage from "./pages/patient/Triage";
 import DoctorDashboard from "./pages/doctor/Dashboard";
 import DoctorPrescription from "./pages/doctor/PrescriptionForm";
 import DoctorReview from "./pages/doctor/ReviewResult";
+import DoctorSchedules from "./pages/doctor/Schedules";
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminDepartments from "./pages/admin/Departments";
 import AdminDoctors from "./pages/admin/Doctors";
@@ -35,6 +36,7 @@ function AppRoutes() {
         <Route path="/doctor/dashboard" element={<ProtectedRoute role="doctor"><DoctorDashboard /></ProtectedRoute>} />
         <Route path="/doctor/prescription/:apptId" element={<ProtectedRoute role="doctor"><DoctorPrescription /></ProtectedRoute>} />
         <Route path="/doctor/review/:prescriptionId" element={<ProtectedRoute role="doctor"><DoctorReview /></ProtectedRoute>} />
+        <Route path="/doctor/schedules" element={<ProtectedRoute role="doctor"><DoctorSchedules /></ProtectedRoute>} />
         <Route path="/admin/dashboard" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
         <Route path="/admin/departments" element={<ProtectedRoute role="admin"><AdminDepartments /></ProtectedRoute>} />
         <Route path="/admin/doctors" element={<ProtectedRoute role="admin"><AdminDoctors /></ProtectedRoute>} />

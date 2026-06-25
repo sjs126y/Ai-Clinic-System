@@ -87,3 +87,7 @@ class CreateScheduleRequest(BaseModel):
 
 from app.schemas.auth import UserOut, DoctorOut, DoctorPublic  # noqa: E402
 from app.schemas.prescription import PrescriptionOut  # noqa: E402
+
+# 显式重建模型，确保前向引用（"DoctorPublic"）正确解析
+AppointmentOut.model_rebuild()
+AppointmentDetailOut.model_rebuild()

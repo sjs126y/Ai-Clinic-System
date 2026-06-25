@@ -115,6 +115,7 @@ async def create_appointment_tool(
             "schedule_id": schedule_id,
             "scheduled_date": scheduled_date,
             "period": period,
+            "patient_id": patient_id,
         },
     )
 
