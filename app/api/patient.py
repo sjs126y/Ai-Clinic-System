@@ -156,8 +156,17 @@ async def create_appointment(
     )
     db.add(appointment)
     await db.commit()
-    await db.refresh(appointment)
-    return appointment
+
+    # 重新查询加载关系字段（doctor, department），避免 MissingGreenlet
+    result = await db.execute(
+        select(Appointment)
+        .options(
+            joinedload(Appointment.doctor).joinedload(Doctor.user),
+            joinedload(Appointment.department),
+        )
+        .where(Appointment.id == appointment.id)
+    )
+    return result.scalar_one()
 
 
 @router.get("/appointments", response_model=list[AppointmentOut])
@@ -188,6 +197,7 @@ async def get_appointment_detail(
         .options(
             joinedload(Appointment.patient),
             joinedload(Appointment.doctor).joinedload(Doctor.user),
+            joinedload(Appointment.department),
             joinedload(Appointment.prescription),
         )
         .where(Appointment.id == appointment_id)
