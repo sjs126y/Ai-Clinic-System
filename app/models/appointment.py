@@ -2,9 +2,15 @@ from __future__ import annotations
 
 import enum
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import JSON, Date, DateTime, Enum, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+if TYPE_CHECKING:
+    from app.models.user import User
+    from app.models.doctor import Doctor
+    from app.models.department import Department
 
 from app.database import Base
 
@@ -52,6 +58,7 @@ class Appointment(Base):
 
     patient: Mapped["User"] = relationship("User", foreign_keys=[patient_id])  # noqa: F821
     doctor: Mapped["Doctor | None"] = relationship("Doctor", foreign_keys=[doctor_id])  # noqa: F821
+    department: Mapped["Department | None"] = relationship("Department")  # noqa: F821
     prescription: Mapped["Prescription | None"] = relationship(  # noqa: F821
         "Prescription", back_populates="appointment", uselist=False
     )
