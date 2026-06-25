@@ -1,9 +1,4 @@
-"""
-AI 预问诊 Agent 工具集
-
-每个工具都是一个 Python 函数，内部通过 httpx 调本地 REST API。
-Agent 持有自己的 JWT，和普通用户调同一套接口。
-"""
+"""预问诊 Agent 工具集（从 triage_tools.py 迁移）"""
 
 from __future__ import annotations
 
@@ -21,11 +16,9 @@ _token_cache: str | None = None
 
 
 async def _get_agent_token() -> str:
-    """获取或刷新 Agent JWT"""
     global _token_cache
     if _token_cache:
         return _token_cache
-
     async with httpx.AsyncClient() as client:
         resp = await client.post(
             f"{API_BASE}/api/auth/login",
@@ -61,67 +54,28 @@ async def _agent_post(path: str, body: dict) -> dict:
         return resp.json()
 
 
-# ─── Tool: collect_patient_info ───
-# 预编排的固定流程，采集患者基础信息
-
-PATIENT_INFO_QUESTIONS = [
-    {"key": "age", "question": "请问您的年龄？", "type": "text"},
-    {
-        "key": "gender",
-        "question": "请问您的性别？",
-        "type": "select",
-        "options": ["男", "女", "其他"],
-    },
-    {
-        "key": "allergies",
-        "question": "您有过敏史吗？对什么过敏？（如无请填'无'）",
-        "type": "text",
-    },
-    {
-        "key": "chronic_conditions",
-        "question": "您有慢性病吗？（如高血压、糖尿病等，如无请填'无'）",
-        "type": "text",
-    },
-    {
-        "key": "current_meds",
-        "question": "您目前在服用什么药物？（如无请填'无'）",
-        "type": "text",
-    },
-]
+# ─── Tool handlers ───
 
 
-async def collect_patient_info(patient_id: int) -> dict[str, Any]:
-    """返回需要采集的基础信息问题列表，由前端展示给患者"""
-    # 在实际流程中，这里会先查患者是否已有 profile
-    # 如果有则跳过已采集的字段
-    return {"questions": PATIENT_INFO_QUESTIONS}
-
-
-async def save_patient_profile(patient_id: int, profile: dict) -> dict[str, Any]:
-    """保存患者基础信息到 User.profile_json"""
-    from app.database import async_session
-    from sqlalchemy import select
-    from app.models.user import User
-
-    async with async_session() as db:
-        result = await db.execute(select(User).where(User.id == patient_id))
-        user = result.scalar_one_or_none()
-        if user:
-            user.profile_json = profile
-            user.gender = profile.get("gender")
-            await db.commit()
-    return {"status": "ok"}
-
-
-# ─── Tool: list_departments ───
+async def ask_patient_question(
+    question: str,
+    header: str,
+    options: list[dict] | None = None,
+    multi_select: bool = False,
+    required: bool = True,
+) -> dict[str, Any]:
+    """返回结构化提问数据给前端渲染"""
+    return {
+        "question": question,
+        "header": header,
+        "options": options or [],
+        "multi_select": multi_select,
+        "required": required,
+    }
 
 
 async def list_departments_tool() -> list[dict]:
-    """获取科室列表"""
     return await _agent_get("/api/patient/departments")
-
-
-# ─── Tool: list_doctors ───
 
 
 async def list_doctors_tool(
@@ -130,10 +84,6 @@ async def list_doctors_tool(
     gender: str | None = None,
     sort_by_score: bool = False,
 ) -> list[dict]:
-    """
-    获取医生列表。
-    AI 可以指定 sort_by_score=True 按隐藏分排序。
-    """
     params: dict[str, Any] = {}
     if department_id:
         params["department_id"] = department_id
@@ -142,19 +92,11 @@ async def list_doctors_tool(
     if gender:
         params["gender"] = gender
 
-    # sort_by_score 通过 query param 传给后端
     doctors = await _agent_get("/api/patient/doctors", params)
 
     if sort_by_score:
-        # 患者端 API 不返回 rating_avg，这里需要额外获取
-        # 简化：调医生端或直接用 score 排序
-        # 当前从返回数据中排序（我们给患者端加了隐藏逻辑）
         doctors.sort(key=lambda d: d.get("rating_avg", 0), reverse=True)
-
     return doctors
-
-
-# ─── Tool: create_appointment ───
 
 
 async def create_appointment_tool(
@@ -165,7 +107,6 @@ async def create_appointment_tool(
     scheduled_date: str,
     period: str,
 ) -> dict:
-    """AI 帮患者创建预约"""
     return await _agent_post(
         "/api/patient/appointments",
         {
@@ -178,10 +119,27 @@ async def create_appointment_tool(
     )
 
 
-# ─── Tool definitions for DeepSeek function-calling ───
+async def complete_triage(
+    summary: str,
+    recommended_department: str,
+    urgency: str,
+    red_flags_checked: list[str],
+    recommended_doctor: str = "",
+) -> dict[str, Any]:
+    """结束问诊，返回总结"""
+    return {
+        "summary": summary,
+        "recommended_department": recommended_department,
+        "recommended_doctor": recommended_doctor,
+        "urgency": urgency,
+        "red_flags_checked": red_flags_checked,
+    }
 
-TOOLS = [
-    {
+
+# ─── Tool schemas (OpenAI function-calling) ───
+
+TOOL_SCHEMAS = {
+    "ask_patient_question": {
         "type": "function",
         "function": {
             "name": "ask_patient_question",
@@ -200,10 +158,7 @@ TOOLS = [
                             "type": "object",
                             "properties": {
                                 "label": {"type": "string", "description": "选项标签"},
-                                "description": {
-                                    "type": "string",
-                                    "description": "选项说明",
-                                },
+                                "description": {"type": "string", "description": "选项说明"},
                             },
                             "required": ["label"],
                         },
@@ -216,7 +171,7 @@ TOOLS = [
             },
         },
     },
-    {
+    "list_departments_tool": {
         "type": "function",
         "function": {
             "name": "list_departments_tool",
@@ -224,7 +179,7 @@ TOOLS = [
             "parameters": {"type": "object", "properties": {}, "required": []},
         },
     },
-    {
+    "list_doctors_tool": {
         "type": "function",
         "function": {
             "name": "list_doctors_tool",
@@ -234,20 +189,13 @@ TOOLS = [
                 "properties": {
                     "department_id": {"type": "integer", "description": "科室ID"},
                     "date": {"type": "string", "description": "日期 YYYY-MM-DD"},
-                    "gender": {
-                        "type": "string",
-                        "enum": ["M", "F"],
-                        "description": "性别筛选",
-                    },
-                    "sort_by_score": {
-                        "type": "boolean",
-                        "description": "是否按评分排序（仅AI可用）",
-                    },
+                    "gender": {"type": "string", "enum": ["M", "F"], "description": "性别筛选"},
+                    "sort_by_score": {"type": "boolean", "description": "是否按评分排序（仅AI可用）"},
                 },
             },
         },
     },
-    {
+    "create_appointment_tool": {
         "type": "function",
         "function": {
             "name": "create_appointment_tool",
@@ -259,10 +207,7 @@ TOOLS = [
                     "doctor_id": {"type": "integer"},
                     "department_id": {"type": "integer"},
                     "schedule_id": {"type": "integer"},
-                    "scheduled_date": {
-                        "type": "string",
-                        "description": "日期 YYYY-MM-DD",
-                    },
+                    "scheduled_date": {"type": "string", "description": "日期 YYYY-MM-DD"},
                     "period": {"type": "string", "enum": ["AM", "PM"]},
                 },
                 "required": [
@@ -276,7 +221,7 @@ TOOLS = [
             },
         },
     },
-    {
+    "complete_triage": {
         "type": "function",
         "function": {
             "name": "complete_triage",
@@ -285,14 +230,8 @@ TOOLS = [
                 "type": "object",
                 "properties": {
                     "summary": {"type": "string", "description": "问诊总结"},
-                    "recommended_department": {
-                        "type": "string",
-                        "description": "推荐的科室名称",
-                    },
-                    "recommended_doctor": {
-                        "type": "string",
-                        "description": "推荐的医生姓名",
-                    },
+                    "recommended_department": {"type": "string", "description": "推荐的科室名称"},
+                    "recommended_doctor": {"type": "string", "description": "推荐的医生姓名"},
                     "urgency": {
                         "type": "string",
                         "enum": ["low", "medium", "high", "emergency"],
@@ -304,13 +243,8 @@ TOOLS = [
                         "description": "已核查的红旗症状",
                     },
                 },
-                "required": [
-                    "summary",
-                    "recommended_department",
-                    "urgency",
-                    "red_flags_checked",
-                ],
+                "required": ["summary", "recommended_department", "urgency", "red_flags_checked"],
             },
         },
     },
-]
+}

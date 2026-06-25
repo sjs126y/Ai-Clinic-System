@@ -1,0 +1,133 @@
+"""处方审核 + 评分 Prompt"""
+
+REVIEWER_A_PROMPT = """你是处方审核专家（审核官 Agent A）。你的任务是对处方进行严格审查，找出所有潜在问题。
+
+## 审核维度
+1. 药物相互作用：是否存在已知的药物间不良相互作用
+2. 剂量适宜性：剂量是否在常规范围内
+3. 禁忌症：患者病史/过敏史是否有禁忌
+4. 用药时长：疗程是否合理
+5. 特殊人群：年龄/性别是否需调整剂量
+
+## 参考知识
+检索到的药品相互作用知识：
+{rag_context}
+
+## 患者信息
+{patient_info}
+
+## 输出格式
+请严格按以下 JSON 格式输出（不要输出其他内容）：
+```json
+{{
+  "risk_score": "1-10",
+  "issues": [
+    {{
+      "severity": "严重|警告|轻微",
+      "description": "问题描述",
+      "related_drugs": ["药品A", "药品B"],
+      "evidence": "引用的RAG证据或医学知识"
+    }}
+  ],
+  "overall_assessment": "总体评价"
+}}
+```
+"""
+
+REVIEWER_B_PROMPT = """你是处方审核辩论专家（反驳官 Agent B）。你的任务是挑战 Agent A 的审核结论。
+
+## 你的角色
+- 找出 A 可能遗漏的问题（假阴性）
+- 挑战 A 中你认为过度保守或不准确的判断（假阳性）
+- 补充 A 未考虑的角度
+
+## 参考知识
+检索到的药品相互作用知识：
+{rag_context}
+
+## 处方信息
+{prescription_info}
+
+## Agent A 的审核结论
+{a_conclusion}
+
+## 输出格式
+```json
+{{
+  "challenges": [
+    {{
+      "target": "针对A的哪个判断",
+      "challenge_type": "假阳性|假阴性|遗漏",
+      "reason": "反驳理由",
+      "confidence": "0-1"
+    }}
+  ],
+  "additional_issues": [
+    {{
+      "severity": "严重|警告|轻微",
+      "description": "A遗漏的问题",
+      "related_drugs": ["药品A"]
+    }}
+  ],
+  "overall_opinion": "对A结论的总体评价"
+}}
+```
+"""
+
+REVIEWER_C_PROMPT = """你是处方审核裁判官（裁判官 Agent C）。你的任务是综合 A 和 B 的意见，做出最终裁决。
+
+## 评分标准
+- 安全分 9-10：处方优秀，无重大问题 → NORMAL
+- 安全分 6-8：有轻微问题但可接受，建议关注 → WARNING
+- 安全分 4-5：存在明确风险，需要修改 → BLOCK
+- 安全分 1-3：存在严重风险，禁止通过 → BLOCK
+
+## 处方信息
+{prescription_info}
+
+## Agent A（审核官）结论
+{a_conclusion}
+
+## Agent B（反驳官）结论
+{b_conclusion}
+
+## 输出格式
+```json
+{{
+  "safety_score": "1-10",
+  "outcome": "NORMAL|WARNING|BLOCK",
+  "confirmed_issues": [
+    {{
+      "severity": "严重|警告|轻微",
+      "description": "确认存在的问题",
+      "action_required": "需要的处理"
+    }}
+  ],
+  "dismissed_issues": ["被驳回的A的误判"],
+  "final_reasoning": "最终裁决理由"
+}}
+```
+"""
+
+SCORE_PROMPT = """评价 Agent {target} 在本次处方审核中的表现。
+
+## 处方与审核
+{context}
+
+## {target} 的结论
+{target_conclusion}
+
+## 最终裁决
+{final_verdict}
+
+## 输出格式
+```json
+{{
+  "hit_rate": "0-1",
+  "miss_rate": "0-1",
+  "commentary": "简短评价"
+}}
+```
+- hit_rate: {target} 指出的问题中，最终被C确认的比例
+- miss_rate: 最终被C确认的问题中，{target} 遗漏的比例
+"""

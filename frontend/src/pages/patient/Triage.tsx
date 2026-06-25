@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { patientApi } from "../../api/patient";
 
 interface Message { role: "user" | "agent"; content: string; question?: { question: string; header: string; options?: { label: string; description?: string }[]; multi_select?: boolean } }
@@ -10,6 +10,25 @@ export default function Triage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
+
+  // 加载历史对话
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await patientApi.getTriageHistory();
+        const history: Message[] = (r.data.history || []).map((h: { role: string; content: string }) => ({
+          role: h.role as "user" | "agent",
+          content: h.content,
+        }));
+        if (history.length > 0) setMsgs(history);
+      } catch { /* 无历史或 Redis 不可用 */ }
+    })();
+  }, []);
+
+  const clearHistory = useCallback(async () => {
+    setMsgs([]);
+    try { await patientApi.clearTriageHistory(); } catch { /* ignore */ }
+  }, []);
 
   const send = async (text?: string) => {
     const msg = text || input;
@@ -41,7 +60,15 @@ export default function Triage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <h2 className="text-xl font-bold mb-4">AI 预问诊</h2>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-xl font-bold">AI 预问诊</h2>
+        {msgs.length > 0 && (
+          <button onClick={clearHistory}
+            className="text-sm text-gray-400 hover:text-red-500 transition-colors">
+            清除对话
+          </button>
+        )}
+      </div>
       <div className="bg-white border rounded-xl h-[500px] flex flex-col">
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {msgs.length === 0 && (

@@ -13,7 +13,7 @@ from app.models.department import Department
 from app.models.schedule import Schedule
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.review import Review
-from app import main as _main  # 动态取 redis，避免模块初始化时绑定 None
+from app import main as _main  # 动态取 redis
 from app.schemas.auth import DoctorPublic
 from app.schemas.appointment import (
     AppointmentOut,
@@ -23,6 +23,8 @@ from app.schemas.appointment import (
     ScheduleOut,
 )
 from app.schemas.review import CreateReviewRequest, ReviewOut
+from app.agents.memory import MemoryProvider
+from app.agents.triage.adapter import TriageAdapter
 
 router = APIRouter(prefix="/api/patient", tags=["患者端"])
 
@@ -42,11 +44,11 @@ async def list_departments(db: AsyncSession = Depends(get_db)):
 @router.get("/doctors", response_model=list[DoctorPublic])
 async def list_doctors(
     department_id: int | None = Query(None),
-    date: str | None = Query(None),  # YYYY-MM-DD
+    date: str | None = Query(None),
     gender: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    """患者端查医生，不暴露 rating_avg，不支持 sort_by_score"""
+    """患者端查医生，不暴露 rating_avg"""
     stmt = select(Doctor).options(
         joinedload(Doctor.user), joinedload(Doctor.department)
     )
@@ -54,7 +56,6 @@ async def list_doctors(
     if department_id:
         stmt = stmt.where(Doctor.department_id == department_id)
     if date:
-        # 只返回当天有排班的医生
         stmt = (
             stmt.join(Schedule, Schedule.doctor_id == Doctor.id)
             .where(Schedule.date == date)
@@ -64,7 +65,6 @@ async def list_doctors(
     result = await db.execute(stmt)
     doctors = result.scalars().all()
 
-    # 性别过滤在 Python 层做（用户表不在 join 中）
     if gender:
         doctors = [d for d in doctors if d.user and d.user.gender == gender]
 
@@ -102,7 +102,6 @@ async def list_schedules(
     stmt = stmt.order_by(Schedule.date, Schedule.period)
     result = await db.execute(stmt)
     schedules = result.scalars().all()
-    # 追加 available 字段
     return [
         ScheduleOut(
             id=s.id,
@@ -127,14 +126,12 @@ async def create_appointment(
     db: AsyncSession = Depends(get_db),
 ):
     if user.role == UserRole.ADMIN and req.patient_id:
-        # AI Agent / 管理员代患者创建预约
         actual_patient_id = req.patient_id
     elif user.role == UserRole.PATIENT:
         actual_patient_id = user.id
     else:
         raise HTTPException(status_code=403, detail="仅患者或管理员可预约")
 
-    # SELECT FOR UPDATE 防超卖（不使用 begin()，session 已有隐式事务）
     result = await db.execute(
         select(Schedule).where(Schedule.id == req.schedule_id).with_for_update()
     )
@@ -157,7 +154,7 @@ async def create_appointment(
     db.add(appointment)
     await db.commit()
 
-    # 重新查询加载关系字段（doctor, department），避免 MissingGreenlet
+    # 重新查询加载关系字段
     result = await db.execute(
         select(Appointment)
         .options(
@@ -222,7 +219,6 @@ async def create_review(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # 校验预约存在且属于当前患者
     result = await db.execute(
         select(Appointment).where(Appointment.id == appointment_id)
     )
@@ -241,7 +237,6 @@ async def create_review(
     )
     db.add(review)
 
-    # 更新医生隐藏分
     result2 = await db.execute(select(Review).where(Review.doctor_id == req.doctor_id))
     all_reviews = result2.scalars().all()
     new_avg = round(sum(r.rating for r in all_reviews) / len(all_reviews), 2)
@@ -257,48 +252,61 @@ async def create_review(
 
 # ─── AI 预问诊 ───
 
+# Adapter 单例（依赖 Redis，延迟初始化）
+_triage_adapter: TriageAdapter | None = None
+
+
+def _get_triage_adapter() -> TriageAdapter:
+    global _triage_adapter
+    if _triage_adapter is None:
+        memory = MemoryProvider(
+            redis=_main.redis,
+            prefix="agent:memory",
+            ttl=1800,
+            max_messages=50,
+        )
+        _triage_adapter = TriageAdapter(memory=memory, mode="thorough")
+    return _triage_adapter
+
+
+@router.get("/triage/history")
+async def get_triage_history(
+    user: User = Depends(get_current_user),
+):
+    """获取可展示的对话历史"""
+    if not _main.redis:
+        raise HTTPException(status_code=503, detail="Redis 不可用")
+    adapter = _get_triage_adapter()
+    display = await adapter.memory.get_display_history(str(user.id))
+    return {"history": display}
+
+
+@router.delete("/triage/history")
+async def clear_triage_history(
+    user: User = Depends(get_current_user),
+):
+    """清除对话历史"""
+    if not _main.redis:
+        raise HTTPException(status_code=503, detail="Redis 不可用")
+    adapter = _get_triage_adapter()
+    await adapter.memory.clear(str(user.id))
+    return {"status": "ok"}
+
 
 @router.post("/triage/start")
 async def start_triage(
     message: str,
     user: User = Depends(get_current_user),
 ):
-    """开始或继续 AI 预问诊，返回 Agent 的下一步"""
-    import json
-
+    """开始或继续 AI 预问诊"""
     if not _main.redis:
         raise HTTPException(status_code=503, detail="Redis 不可用")
-
-    session_key = f"triage:{user.id}"
-    raw = await _main.redis.get(session_key)
-    history = json.loads(raw) if raw else []
-
-    # 清洗残缺历史：移除末尾没有 tool result 的 tool_calls
-    if history and history[-1].get("role") == "assistant" and "tool_calls" in history[-1]:
-        print("Removing stale tool_calls from history", flush=True)
-        history = history[:-1]
-
-    from app.agents.triage import run_triage
-
-    # 自动注入患者 profile 到第一条 system message
-    if user.profile_json and not history:
-        profile_text = (
-            f"患者已有基础信息：{json.dumps(user.profile_json, ensure_ascii=False)}"
-        )
-        history = [{"role": "system", "content": profile_text}]
-
-    result = await run_triage(user.id, message, history)
-
-    # 保存对话历史到 Redis（保留最近 50 条消息）
-    new_history = result["data"].get("conversation_history", history)
-    new_history.append({"role": "user", "content": message})
-    # 添加 assistant 回复到历史
-    if result["type"] == "question" and "message" in result["data"]:
-        new_history.append({"role": "assistant", "content": result["data"]["message"]})
-    await _main.redis.set(
-        session_key, json.dumps(new_history[-50:], ensure_ascii=False), ex=1800
+    adapter = _get_triage_adapter()
+    result = await adapter.run(
+        user_id=user.id,
+        message=message,
+        profile_json=user.profile_json if not await adapter.memory.load(str(user.id)) else None,
     )
-
     return result
 
 
@@ -308,7 +316,7 @@ async def answer_triage_question(
     answer: str = "",
     user: User = Depends(get_current_user),
 ):
-    """患者回答 Agent 的追问，等同于 /triage/start 但语义更清晰"""
+    """患者回答 Agent 的追问"""
     return await start_triage(message=answer, user=user)
 
 

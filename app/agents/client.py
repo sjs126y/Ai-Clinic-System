@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -17,10 +18,15 @@ async def chat_completion(
     tools: list[dict[str, Any]] | None = None,
     temperature: float = 0.3,
     max_tokens: int = 2048,
+    model: str | None = None,
+    retry: int = 1,
 ) -> dict[str, Any]:
     """
     调用 DeepSeek Chat Completion API。
-    返回完整响应 JSON。
+
+    Args:
+        model: 模型名，默认用 settings.deepseek_model
+        retry: 失败重试次数（0 = 不重试）
     """
     url = f"{settings.deepseek_base_url}/chat/completions"
     headers = {
@@ -28,7 +34,7 @@ async def chat_completion(
         "Content-Type": "application/json",
     }
     payload: dict[str, Any] = {
-        "model": settings.deepseek_model,
+        "model": model or settings.deepseek_model,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
@@ -37,10 +43,19 @@ async def chat_completion(
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
 
-    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-        resp = await client.post(url, json=payload, headers=headers)
-        resp.raise_for_status()
-        return resp.json()
+    last_err = None
+    for attempt in range(retry + 1):
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+                resp = await client.post(url, json=payload, headers=headers)
+                resp.raise_for_status()
+                return resp.json()
+        except Exception as e:
+            last_err = e
+            if attempt < retry:
+                await asyncio.sleep(1 * (attempt + 1))  # 递增等待
+
+    raise last_err  # type: ignore[misc]
 
 
 def parse_llm_json(text: str) -> dict[str, Any]:

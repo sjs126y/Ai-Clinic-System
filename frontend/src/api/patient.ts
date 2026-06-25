@@ -29,4 +29,6 @@ export const patientApi = {
     api.post(`/patient/triage/start`, null, { params: { message } }),
   answerTriage: (answer: string) =>
     api.post(`/patient/triage/answer`, null, { params: { answer } }),
+  getTriageHistory: () => api.get("/patient/triage/history"),
+  clearTriageHistory: () => api.delete("/patient/triage/history"),
 };
