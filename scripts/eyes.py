@@ -3,7 +3,10 @@
 用法: uv run python ~/.claude/scripts/eyes.py <url> [--wait 2000]
 """
 
-import sys, base64, json, argparse
+import base64
+import json
+import argparse
+import sys as _sys
 from playwright.sync_api import sync_playwright
 import httpx
 
@@ -79,7 +82,6 @@ resp.raise_for_status()
 data = resp.json()
 
 # 兼容多种响应格式
-import sys as _sys
 content = data.get("content", [])
 if isinstance(content, str):
     text = content
@@ -97,8 +99,8 @@ print(text)
 
 if logs:
     print("\n--- Console ---")
-    for l in logs[:20]:
-        print(l)
+    for log in logs[:20]:
+        print(log)
 
 # 也打印前 1500 字正文（给非 vision 模型读）
 print("\n--- 页面正文(截取) ---")

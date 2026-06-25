@@ -13,6 +13,7 @@ from app.models.user import User, UserRole
 from app.models.doctor import Doctor
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import Prescription, PrescriptionItem, ReviewOutcome
+from app.schemas.appointment import AppointmentDetailOut
 from app.schemas.prescription import (
     CreatePrescriptionRequest,
     PrescriptionOut,
@@ -24,7 +25,7 @@ router = APIRouter(prefix="/api/doctor", tags=["医生端"])
 # ─── 看诊 ───
 
 
-@router.get("/appointments")
+@router.get("/appointments", response_model=list[AppointmentDetailOut])
 async def list_today_appointments(
     user: User = Depends(require_role(UserRole.DOCTOR)),
     db: AsyncSession = Depends(get_db),

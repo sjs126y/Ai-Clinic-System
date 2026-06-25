@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from playwright.async_api import async_playwright, Browser, Page
 
-BASE = "http://localhost:5173"
+BASE = "http://localhost:5174"
 
 
 @pytest.fixture(scope="module")
