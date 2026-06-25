@@ -27,19 +27,36 @@ export default function Triage() {
     });
   }, []);
 
-  // Load conversation history
+  // Load conversation history + card from Redis
   useEffect(() => {
     (async () => {
       try {
         const r = await patientApi.getTriageHistory();
-        const history: Message[] = (r.data.history || []).map((h: { role: string; content: string }) => ({
+        const d = r.data;
+        const history: Message[] = (d.history || []).map((h: { role: string; content: string }) => ({
           role: h.role as "user" | "agent",
           content: h.content,
         }));
+        // Restore card from Redis
+        if (d.card && history.length > 0) {
+          const deptName = d.card.recommended_department || "";
+          history.push({
+            role: "agent",
+            content: d.card.summary || "问诊完成",
+            card: {
+              recommended_department: deptName,
+              recommended_doctor: d.card.recommended_doctor || "",
+              urgency: d.card.urgency || "low",
+              summary: d.card.summary || "",
+              red_flags_checked: d.card.red_flags_checked || [],
+              dept_id: deptMap[deptName] || d.card.dept_id,
+            }
+          });
+        }
         if (history.length > 0) setMsgs(history);
       } catch { /* no history */ }
     })();
-  }, []);
+  }, [deptMap]);
 
   const clearHistory = useCallback(async () => {
     setMsgs([]);
@@ -64,17 +81,18 @@ export default function Triage() {
       } else if (d.type === "complete") {
         const deptName = d.data.recommended_department || "";
         const deptId = deptMap[deptName];
+        const cardData = {
+          recommended_department: deptName,
+          recommended_doctor: d.data.recommended_doctor || "",
+          urgency: d.data.urgency || "low",
+          summary: d.data.summary || "",
+          red_flags_checked: d.data.red_flags_checked || [],
+          dept_id: deptId,
+        };
         setMsgs(prev => [...prev, {
           role: "agent",
           content: d.data.summary || "问诊完成",
-          card: {
-            recommended_department: deptName,
-            recommended_doctor: d.data.recommended_doctor || "",
-            urgency: d.data.urgency || "low",
-            summary: d.data.summary || "",
-            red_flags_checked: d.data.red_flags_checked || [],
-            dept_id: deptId,
-          }
+          card: cardData,
         }]);
       }
     } catch {

@@ -349,12 +349,15 @@ def _get_triage_adapter() -> TriageAdapter:
 async def get_triage_history(
     user: User = Depends(get_current_user),
 ):
-    """获取可展示的对话历史"""
+    """获取可展示的对话历史 + 卡片数据"""
     if not _main.redis:
         raise HTTPException(status_code=503, detail="Redis 不可用")
     adapter = _get_triage_adapter()
     display = await adapter.memory.get_display_history(str(user.id))
-    return {"history": display}
+    # 恢复卡片数据
+    card_raw = await _main.redis.get(f"triage_card:{user.id}")
+    card = json.loads(card_raw) if card_raw else None
+    return {"history": display, "card": card}
 
 
 @router.delete("/triage/history")
@@ -383,6 +386,13 @@ async def start_triage(
         message=message,
         profile_json=user.profile_json if not await adapter.memory.load(str(user.id)) else None,
     )
+    # 保存卡片数据到 Redis，供刷新后恢复
+    if result.get("type") == "complete":
+        await _main.redis.set(
+            f"triage_card:{user.id}",
+            json.dumps(result["data"], ensure_ascii=False),
+            ex=1800,
+        )
     return result
 
 

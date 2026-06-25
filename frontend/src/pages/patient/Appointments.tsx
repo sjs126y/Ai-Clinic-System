@@ -31,7 +31,10 @@ export default function Appointments() {
       setMsg("预约成功！");
       patientApi.getSchedules(doctorId, { days: 7 }).then(r => setSlots(r.data));
       patientApi.getMyAppointments().then(r => setMyAppts(r.data));
-    } catch { setMsg("预约失败，可能已约满"); }
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail;
+      setMsg(detail || "预约失败，请重试");
+    }
   };
 
   // Group slots by date
