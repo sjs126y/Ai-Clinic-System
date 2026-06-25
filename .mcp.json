@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "claude-eyes": {
+      "command": "npx",
+      "args": ["-y", "claude-eyes"]
+    },
+    "playwright-react-debug": {
+      "command": "npx",
+      "args": ["-y", "playwright-react-debug-mcp"]
+    }
+  }
+}
