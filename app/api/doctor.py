@@ -106,6 +106,7 @@ async def create_prescription(
         patient_id=appt.patient_id,
     )
     db.add(prescription)
+    prescription.items = []  # 初始化，阻止后续赋值触发 lazy load
     await db.flush()
 
     for item in req.items:
@@ -120,15 +121,15 @@ async def create_prescription(
 
     appt.status = AppointmentStatus.PRESCRIPTION_REVIEW
     await db.commit()
+    await db.refresh(prescription)
 
-    # 在 commit 后、refresh 前加载 items（避免 refresh 后 lazy load 脱离 greenlet）
+    # 重新加载 items
     items_result = await db.execute(
         select(PrescriptionItem).where(
             PrescriptionItem.prescription_id == prescription.id
         )
     )
     prescription.items = items_result.scalars().all()
-    await db.refresh(prescription)
 
     # 用独立 event loop task 触发 AI 审核，避免 MissingGreenlet
     asyncio.create_task(_run_ai_review_standalone(prescription.id))
