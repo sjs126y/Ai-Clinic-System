@@ -2,7 +2,7 @@
 
 ## 项目定位
 
-传统后端 + AI Agent 的简历项目。AI Agent 是系统的一个角色用户，有自己 JWT，调同一套 REST API，在业务流程里做决策。**不做前端，纯后端 + Swagger 文档。**
+全栈项目：FastAPI 后端 + React/Vite/TypeScript/Tailwind 前端。AI Agent 是系统的一个角色用户，持 JWT 调同一套 REST API，在业务流程里做决策。
 
 ## 核心需求
 
@@ -68,19 +68,113 @@
 
 ## 开发服务管理
 
-启动服务：
 ```bash
-# API (端口 8000)
-cd c:\Users\MR\Desktop\ai-clinic && .venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+# 后端 (端口 8002)
+bash scripts/dev.sh
 
-# 前端 (端口 5173)
-cd c:\Users\MR\Desktop\ai-clinic\frontend && npx vite --host 0.0.0.0 --port 5173
+# 前端 (端口 5173，Vite proxy → 8002)
+cd frontend && npm run dev
 ```
 
-**测试结束后必须杀掉自己开的进程：**
+**注意**：
+- 不用 `--reload`：Windows 上 WatchFiles 不稳定，file change 检测会杀 worker 导致 in-flight 请求断开（`RemoteProtocolError: Server disconnected`）。改代码后手动重启。
+- 如果 8002 被占：`scripts/dev.sh` 会自动 kill 旧进程再启动。
+- Vite 端口自适应：5173 被占会自动换 5174。
+
+## 前端调试方法
+
+**核心原则：先确认后端数据正确，再查前端渲染。80% 的"前端 bug"是后端返回的数据不对。**
+
+### 调试流程（从快到慢）
+
+**1. 后端 API 直调（最快，最优先）**
+
+不要打开浏览器，直接用 Python httpx 模拟前端请求，验证数据正确性：
+
 ```bash
-for /f "tokens=5" %a in ('netstat -ano ^| findstr ":8000 :8001 :8002" ^| findstr LISTENING') do taskkill /F /PID %a
-for /f "tokens=5" %a in ('netstat -ano ^| findstr ":5173" ^| findstr LISTENING') do taskkill /F /PID %a
+uv run python << 'EOF'
+import httpx, asyncio
+async def main():
+    async with httpx.AsyncClient() as c:
+        # 登录
+        r = await c.post("http://localhost:8002/api/auth/login",
+            json={"email":"patient@clinic.ai","password":"123456"})
+        token = r.json()["access_token"]
+        h = {"Authorization": f"Bearer {token}"}
+        
+        # 模拟前端完整流程：triage → departments → doctors → schedules → book → appointments
+        r = await c.post("http://localhost:8002/api/patient/triage/start",
+            params={"message": "膝盖疼"}, headers=h)
+        print(r.json())  # 检查 type/question/data 字段
+        
+        r = await c.get("http://localhost:8002/api/patient/appointments", headers=h)
+        for a in r.json():
+            # 验证关键字段存在
+            assert a.get("department"), "department missing!"
+            assert a.get("doctor"), "doctor missing!"
+            print(f"OK: #{a['id']} {a['department']['name']} {a['doctor']['user']['name']}")
+asyncio.run(main())
+EOF
 ```
 
-如果端口被占用（另一个 CC 的进程），换成 `--port 8001` 或 `--port 8002`。
+**用这个方法可以：** 验证预约列表有科室/医生名、排班 days 参数生效、重复预约返回 409、triage card 输出正确字段。
+
+**2. Agent 进程内测试（跳过 HTTP 层）**
+
+Harness agent 的循环/工具/记忆逻辑复杂，HTTP 层会引入 uvicorn 重启、超时等噪音。直接测 adapter：
+
+```bash
+uv run python -c "
+import asyncio, redis.asyncio as aioredis
+from app.config import settings
+from app.agents.memory import MemoryProvider
+from app.agents.triage.adapter import TriageAdapter
+
+async def main():
+    r = aioredis.from_url(settings.redis_url)
+    await r.delete('agent:memory:test')
+    mem = MemoryProvider(redis=r, ttl=1800)
+    adapter = TriageAdapter(memory=mem, mode='thorough')
+    
+    for msg in ['膝盖疼','运动后','3天','没病史','好的']:
+        result = await adapter.run(user_id=999, message=msg)
+        print(f'{result[\"type\"]}: {result.get(\"data\",{}).get(\"message\",\"\")[:60]}')
+        if result['type'] == 'complete':
+            print(f'CARD: {result[\"data\"].get(\"recommended_department\")}')
+    
+    await r.aclose()
+asyncio.run(main())
+"
+```
+
+**用这个方法可以：** 验证 harness 循环不崩、tool 分发正确、记忆不泄漏、多轮对话后 DeepSeek 不 400。
+
+**3. TypeScript 编译检查（秒级反馈）**
+
+改完前端代码立即验证类型正确：
+```bash
+cd frontend && npx tsc --noEmit   # 只检查类型，不构建
+# 或
+cd frontend && npm run build       # 完整构建
+```
+
+**4. Playwright E2E（模拟真实浏览器）**
+
+```bash
+uv run pytest tests/test_frontend_ux.py -v -s
+```
+
+测试场景：患者注册→登录→浏览科室→查看医生排班→预约→管理端面板。
+Headless Chromium，每步有 screenshot/assertion。
+
+### 常见前端 bug 速查
+
+| 现象 | 最可能的原因 | 调试方法 |
+|------|-------------|---------|
+| "预问诊服务暂不可用" | API 500，通常是 DeepSeek 400 | 查 uvicorn 日志的 `httpx.HTTPStatusError` |
+| 预约列表只有日期 | `AppointmentOut` 序列化丢字段 | 方法 1：调 API 看 `department`/`doctor` 是否为 null |
+| Link 点击后页面无数据 | HashRouter 下 query params 丢失 | 用 `createSearchParams` + object form `to`，不用 string template |
+| 刷新页面跳回登录 | AuthContext 鉴权异步，user 初始 null | `useAuth()` 加 `loading`，ProtectedRoute 等 loading 完成 |
+| 医生列表全显示"暂不可约" | `days` 参数类型错误 | PostgreSQL `date >= varchar` 报错；传 Python date 对象，不传 isoformat 字符串 |
+| 排班按钮不显示 | `useEffect` 依赖数组导致只执行一次 | 确认 `[doctorId]` 依赖包含所有查询参数 |
+| uvicorn 突然无响应 | `--reload` 的 WatchFiles 杀了 worker | 不用 `--reload`，手动重启 |
