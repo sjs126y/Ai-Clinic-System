@@ -76,6 +76,19 @@ async def run_triage(
 
     # 调用 DeepSeek（最多 3 轮 tool calls）
     for _ in range(3):
+        import sys
+        # Debug: check no dangling tool_calls
+        for j, m in enumerate(messages):
+            if m.get("role") == "assistant" and "tool_calls" in m:
+                has_result = any(
+                    r.get("role") == "tool" and r.get("tool_call_id") == m["tool_calls"][0]["id"]
+                    for r in messages[j+1:] if r.get("role") == "tool"
+                )
+                if not has_result:
+                    print(f"WARNING: dangling tool_calls at index {j}, stripping", file=sys.stderr)
+                    messages = messages[:j]
+                    break
+
         response = await chat_completion(
             messages=messages,
             tools=TOOLS,

@@ -263,6 +263,11 @@ async def start_triage(
     raw = await _main.redis.get(session_key)
     history = json.loads(raw) if raw else []
 
+    # 清洗残缺历史：移除末尾没有 tool result 的 tool_calls
+    if history and history[-1].get("role") == "assistant" and "tool_calls" in history[-1]:
+        print("Removing stale tool_calls from history", flush=True)
+        history = history[:-1]
+
     from app.agents.triage import run_triage
 
     # 自动注入患者 profile 到第一条 system message
