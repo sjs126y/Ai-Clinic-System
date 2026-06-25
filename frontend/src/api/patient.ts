@@ -7,7 +7,7 @@ export const patientApi = {
     date?: string;
     gender?: string;
   }) => api.get("/patient/doctors", { params }),
-  getSchedules: (doctorId: number, params?: { date_from?: string }) =>
+  getSchedules: (doctorId: number, params?: { date_from?: string; days?: number }) =>
     api.get("/patient/schedules", {
       params: { doctor_id: doctorId, ...params },
     }),

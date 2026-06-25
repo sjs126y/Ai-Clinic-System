@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { patientApi } from "../../api/patient";
 
-interface Message { role: "user" | "agent"; content: string; question?: { question: string; header: string; options?: { label: string; description?: string }[]; multi_select?: boolean } }
+interface Message { role: "user" | "agent"; content: string; question?: { question: string; header: string; options?: { label: string; description?: string }[]; multi_select?: boolean }; card?: { recommended_department: string; recommended_doctor: string; urgency: string; summary: string } }
 
 export default function Triage() {
   const [msgs, setMsgs] = useState<Message[]>([]);
@@ -46,7 +47,16 @@ export default function Triage() {
           setMsgs(prev => [...prev, { role: "agent", content: d.data.question, question: d.data }]);
         }
       } else if (d.type === "complete") {
-        setMsgs(prev => [...prev, { role: "agent", content: `问诊完成！推荐科室：${d.data.recommended_department}，医生：${d.data.recommended_doctor}，紧急程度：${d.data.urgency}` }]);
+        setMsgs(prev => [...prev, {
+          role: "agent",
+          content: d.data.summary || "问诊完成",
+          card: {
+            recommended_department: d.data.recommended_department,
+            recommended_doctor: d.data.recommended_doctor || "",
+            urgency: d.data.urgency || "low",
+            summary: d.data.summary || "",
+          }
+        }]);
       } else if (d.type === "appointment_created") {
         setMsgs(prev => [...prev, { role: "agent", content: "预约已创建！" }]);
       }
@@ -80,6 +90,23 @@ export default function Triage() {
                 m.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-800"
               }`}>
                 {m.content}
+                {m.card && (
+                  <div className="mt-3 p-3 bg-white rounded-lg border border-blue-200">
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className={`text-xs px-2 py-0.5 rounded ${m.card.urgency === "emergency" ? "bg-red-100 text-red-600" : m.card.urgency === "high" ? "bg-orange-100 text-orange-600" : "bg-green-100 text-green-600"}`}>
+                        {m.card.urgency === "emergency" ? "紧急" : m.card.urgency === "high" ? "需关注" : "普通"}
+                      </span>
+                      <span className="text-sm font-medium">{m.card.recommended_department}</span>
+                      {m.card.recommended_doctor && <span className="text-xs text-gray-400">{m.card.recommended_doctor}</span>}
+                    </div>
+                    <Link
+                      to={`/patient/departments`}
+                      className="block w-full text-center bg-blue-600 text-white py-2 rounded-lg text-sm hover:bg-blue-700"
+                    >
+                      去预约
+                    </Link>
+                  </div>
+                )}
                 {m.question?.options && m.question.options.length > 0 && (
                   <div className="mt-2 space-y-1">
                     {m.question.options.map((o, j) => (

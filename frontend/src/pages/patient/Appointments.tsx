@@ -20,14 +20,14 @@ export default function Appointments() {
   useEffect(() => {
     setLoading(true);
     patientApi.getMyAppointments().then(r => { setMyAppts(r.data); setLoading(false); });
-    if (doctorId) patientApi.getSchedules(doctorId).then(r => setSchedules(r.data));
+    if (doctorId) patientApi.getSchedules(doctorId, { days: 7 }).then(r => setSchedules(r.data));
   }, [doctorId]);
 
   const book = async (schedId: number, date: string, period: string) => {
     try {
       await patientApi.createAppointment({ doctor_id: doctorId, department_id: deptId, schedule_id: schedId, scheduled_date: date, period });
       setMsg("预约成功！");
-      patientApi.getSchedules(doctorId).then(r => setSchedules(r.data));
+      patientApi.getSchedules(doctorId, { days: 7 }).then(r => setSchedules(r.data));
       patientApi.getMyAppointments().then(r => setMyAppts(r.data));
     } catch { setMsg("预约失败，可能已约满"); }
   };

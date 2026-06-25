@@ -92,13 +92,22 @@ async def list_schedules(
     doctor_id: int = Query(...),
     date_from: str | None = Query(None),
     date_to: str | None = Query(None),
+    days: int = Query(7, description="查询未来N天的排班，默认7天"),
     db: AsyncSession = Depends(get_db),
 ):
+    import datetime as _dt
+
     stmt = select(Schedule).where(Schedule.doctor_id == doctor_id)
     if date_from:
         stmt = stmt.where(Schedule.date >= date_from)
+    elif days > 0:
+        stmt = stmt.where(Schedule.date >= _dt.date.today())
     if date_to:
         stmt = stmt.where(Schedule.date <= date_to)
+    elif days > 0:
+        stmt = stmt.where(
+            Schedule.date <= _dt.date.today() + _dt.timedelta(days=days)
+        )
     stmt = stmt.order_by(Schedule.date, Schedule.period)
     result = await db.execute(stmt)
     schedules = result.scalars().all()
@@ -131,6 +140,35 @@ async def create_appointment(
         actual_patient_id = user.id
     else:
         raise HTTPException(status_code=403, detail="仅患者或管理员可预约")
+
+    # 检查是否已有同医生未完成预约
+    active_statuses = [
+        AppointmentStatus.CONFIRMED,
+        AppointmentStatus.IN_CONSULTATION,
+        AppointmentStatus.PRESCRIPTION_REVIEW,
+        AppointmentStatus.DISPENSING,
+    ]
+    existing_active = await db.execute(
+        select(Appointment).where(
+            Appointment.patient_id == actual_patient_id,
+            Appointment.doctor_id == req.doctor_id,
+            Appointment.status.in_(active_statuses),
+        )
+    )
+    if existing_active.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="您已有该医生的进行中预约，请先完成后再预约")
+
+    # 检查是否已预约相同时段
+    existing_slot = await db.execute(
+        select(Appointment).where(
+            Appointment.patient_id == actual_patient_id,
+            Appointment.scheduled_date == req.scheduled_date,
+            Appointment.period == req.period,
+            Appointment.status.in_(active_statuses),
+        )
+    )
+    if existing_slot.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="您已预约该时段，请选择其他时间")
 
     result = await db.execute(
         select(Schedule).where(Schedule.id == req.schedule_id).with_for_update()
