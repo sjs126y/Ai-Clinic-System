@@ -46,6 +46,10 @@ class MemoryProvider:
         """清除对话历史"""
         await self._redis.delete(self._key(user_id))
 
+    async def ttl(self, user_id: str) -> int:
+        """获取剩余过期时间（秒），-1=永不过期，-2=key不存在"""
+        return await self._redis.ttl(self._key(user_id))
+
     async def get_display_history(self, user_id: str) -> list[dict[str, Any]]:
         """提取可展示消息（过滤 system/tool_calls/tool 结果）"""
         messages = await self.load(user_id)

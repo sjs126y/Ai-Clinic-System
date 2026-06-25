@@ -42,13 +42,20 @@ class TriageAdapter:
 
     async def run(self, user_id: int, message: str, profile_json: dict | None = None) -> dict:
         """执行一轮预问诊，返回前端可用格式"""
+        uid = str(user_id)
+
+        # 会话超时：历史超过 15 分钟未活动则自动清除
+        ttl = await self.memory.ttl(uid)
+        if ttl > 0 and ttl < 15 * 60:
+            await self.memory.clear(uid)
+
         profile_text = None
         if profile_json:
-            existing = await self.memory.load(str(user_id))
+            existing = await self.memory.load(uid)
             if not existing:
                 profile_text = f"患者已有基础信息：{json.dumps(profile_json, ensure_ascii=False)}"
 
-        resp: AgentResponse = await self.harness.run(str(user_id), message, profile_text)
+        resp: AgentResponse = await self.harness.run(uid, message, profile_text)
 
         if resp.type == "tool" and resp.tool_name == "ask_patient_question":
             return {"type": "question", "data": resp.data}
