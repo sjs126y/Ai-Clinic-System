@@ -51,22 +51,29 @@ class MemoryProvider:
         return await self._redis.ttl(self._key(user_id))
 
     async def get_display_history(self, user_id: str) -> list[dict[str, Any]]:
-        """提取可展示消息（过滤 system/tool_calls/tool 结果）"""
+        """提取可展示消息 + 卡片数据"""
         messages = await self.load(user_id)
         display: list[dict[str, Any]] = []
+        card = None
         for m in messages:
             role = m.get("role", "")
+            # 提取卡片数据
+            if role == "system" and "card" in m:
+                try:
+                    card = json.loads(m["card"])
+                except (json.JSONDecodeError, TypeError):
+                    pass
+                continue
             if role == "system":
                 continue
             if role == "tool":
                 continue
             if role == "assistant":
                 if "tool_calls" in m and not m.get("content"):
-                    # assistant 只发了 tool_calls 没有文本 → 跳过
                     continue
                 content = m.get("content", "")
                 if content:
                     display.append({"role": "agent", "content": content})
             elif role == "user":
                 display.append({"role": "user", "content": m.get("content", "")})
-        return display
+        return {"history": display, "card": card}

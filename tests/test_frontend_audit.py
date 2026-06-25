@@ -181,7 +181,9 @@ async def test_06_triage_card_complete(page: Page):
     await page.wait_for_timeout(1000)
     # Click clear if button exists
     clear = page.locator('button:has-text("清除对话")')
-    if await clear.count() > 0: await clear.click(); await page.wait_for_timeout(500)
+    if await clear.count() > 0:
+        await clear.click()
+        await page.wait_for_timeout(500)
 
     # 更多轮次确保 AI 收集足够信息完成预问诊
     conv = ["膝盖疼", "运动后加重", "3天了", "没有肿胀", "没有", "没病史", "没吃药", "好的可以预约"]
@@ -195,7 +197,8 @@ async def test_06_triage_card_complete(page: Page):
                 await page.wait_for_timeout(1000)
                 body = await page.locator("body").inner_text()
                 if "进入" in body:
-                    card_seen = True; break
+                    card_seen = True
+                    break
             if card_seen:
                 break
         else:

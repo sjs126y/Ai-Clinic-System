@@ -49,7 +49,7 @@ export default function Triage() {
               urgency: d.card.urgency || "low",
               summary: d.card.summary || "",
               red_flags_checked: d.card.red_flags_checked || [],
-              dept_id: deptMap[deptName] || d.card.dept_id,
+              dept_id: d.card.dept_id || deptMap[deptName],
             }
           });
         }

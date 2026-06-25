@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app.database import get_db
+from app.database import get_db, async_session
 from app.auth import get_current_user
 from app.models.user import User, UserRole
 from app.models.doctor import Doctor
@@ -353,11 +355,8 @@ async def get_triage_history(
     if not _main.redis:
         raise HTTPException(status_code=503, detail="Redis 不可用")
     adapter = _get_triage_adapter()
-    display = await adapter.memory.get_display_history(str(user.id))
-    # 恢复卡片数据
-    card_raw = await _main.redis.get(f"triage_card:{user.id}")
-    card = json.loads(card_raw) if card_raw else None
-    return {"history": display, "card": card}
+    result = await adapter.memory.get_display_history(str(user.id))
+    return result
 
 
 @router.delete("/triage/history")
@@ -386,13 +385,21 @@ async def start_triage(
         message=message,
         profile_json=user.profile_json if not await adapter.memory.load(str(user.id)) else None,
     )
-    # 保存卡片数据到 Redis，供刷新后恢复
+    # 卡片数据写入对话历史，刷新不丢失（含 dept_id 供前端直用）
     if result.get("type") == "complete":
-        await _main.redis.set(
-            f"triage_card:{user.id}",
-            json.dumps(result["data"], ensure_ascii=False),
-            ex=1800,
-        )
+        card_data = dict(result["data"])
+        # 查找 dept_id
+        dept_name = card_data.get("recommended_department", "")
+        if dept_name:
+            from app.models.department import Department
+            async with async_session() as s:
+                q = await s.execute(select(Department).where(Department.name == dept_name))
+                dept = q.scalar_one_or_none()
+                if dept:
+                    card_data["dept_id"] = dept.id
+        history = await adapter.memory.load(str(user.id))
+        history.append({"role": "system", "card": json.dumps(card_data, ensure_ascii=False)})
+        await adapter.memory.save(str(user.id), history)
     return result
 
 
