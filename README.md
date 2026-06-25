@@ -26,12 +26,21 @@ uv run uvicorn app.main:app --reload
 
 ## 测试账号
 
-| 角色 | 邮箱 | 密码 |
+所有账号密码统一为 `123456`。
+
+| 角色 | 邮箱 | 说明 |
 |------|------|------|
-| 管理员 | admin@clinic.ai | admin123 |
-| AI Agent | agent@clinic.ai | agent123 |
-| 医生 | d_张心远@clinic.ai | 123456 |
-| 医生 | d_王神经@clinic.ai | 123456 |
+| 管理员 | admin@clinic.ai | 系统管理：科室/医生/排班 CRUD |
+| 患者 | patient@clinic.ai | AI 预问诊 → 预约 → 评价 |
+| AI Agent | agent@clinic.ai | 系统角色，持 JWT 调 API |
+| 医生 | d_张心远@clinic.ai | 心内科 |
+| 医生 | d_李心洁@clinic.ai | 心内科 |
+| 医生 | d_王神经@clinic.ai | 神经内科 |
+| 医生 | d_赵脑科@clinic.ai | 神经内科 |
+| 医生 | d_陈消化@clinic.ai | 消化内科 |
+| 医生 | d_刘呼吸@clinic.ai | 呼吸内科 |
+| 医生 | d_孙骨科@clinic.ai | 骨科 |
+| 医生 | d_周儿科@clinic.ai | 儿科 |
 
 ## 核心功能
 
