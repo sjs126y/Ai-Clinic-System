@@ -59,7 +59,7 @@
 
 ## Git 规范
 
-- **commit 前必须跑测试**：`pytest` 全绿再提交
+- **commit 前必须跑测试**：`pytest` 全绿再提交。测试默认只验证不改代码——发现问题先报告，确认后再修。
 - **commit 前格式化**：`ruff format . && ruff check .`
 - **先建分支再写代码**：`git checkout -b feat/xxx`
 - **commit message 用英文**，格式：`feat: xxx` / `fix: xxx` / `refactor: xxx`
