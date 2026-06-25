@@ -230,9 +230,9 @@ TOOL_SCHEMAS = {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "summary": {"type": "string", "description": "问诊总结"},
+                    "summary": {"type": "string", "description": "一句话问诊总结，包含症状、持续时间、病史等关键信息"},
                     "recommended_department": {"type": "string", "description": "推荐的科室名称"},
-                    "recommended_doctor": {"type": "string", "description": "推荐的医生姓名"},
+                    "recommended_doctor": {"type": "string", "description": "推荐的医生姓名及理由，如'郑骨科（主任医师）— 关节置换、脊柱微创'"},
                     "urgency": {
                         "type": "string",
                         "enum": ["low", "medium", "high", "emergency"],
@@ -241,7 +241,7 @@ TOOL_SCHEMAS = {
                     "red_flags_checked": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "已核查的红旗症状",
+                        "description": "已排查的红旗症状，如['胸痛','呼吸困难']",
                     },
                 },
                 "required": ["summary", "recommended_department", "urgency", "red_flags_checked"],

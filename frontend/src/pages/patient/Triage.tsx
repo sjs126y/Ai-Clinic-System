@@ -6,7 +6,7 @@ interface Message {
   role: "user" | "agent";
   content: string;
   question?: { question: string; header: string; options?: { label: string; description?: string }[]; multi_select?: boolean };
-  card?: { recommended_department: string; recommended_doctor: string; urgency: string; summary: string; dept_id?: number };
+  card?: { recommended_department: string; recommended_doctor: string; urgency: string; summary: string; red_flags_checked?: string[]; dept_id?: number };
 }
 
 export default function Triage() {
@@ -72,6 +72,7 @@ export default function Triage() {
             recommended_doctor: d.data.recommended_doctor || "",
             urgency: d.data.urgency || "low",
             summary: d.data.summary || "",
+            red_flags_checked: d.data.red_flags_checked || [],
             dept_id: deptId,
           }
         }]);
@@ -122,15 +123,29 @@ export default function Triage() {
 
                 {m.card && (
                   <div className="mt-3 p-4 bg-white rounded-xl border border-blue-200 shadow-sm">
-                    <div className="flex items-center gap-2 mb-2">
+                    <div className="flex items-center gap-2 mb-3">
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${urgencyBadge(m.card.urgency).cls}`}>
                         {urgencyBadge(m.card.urgency).text}
                       </span>
                       <span className="font-semibold text-gray-800">{m.card.recommended_department}</span>
                     </div>
-                    {m.card.recommended_doctor && (
-                      <p className="text-xs text-gray-400 mb-3">推荐医生：{m.card.recommended_doctor}</p>
+
+                    {m.card.summary && (
+                      <p className="text-xs text-gray-600 mb-2 leading-relaxed">{m.card.summary}</p>
                     )}
+
+                    {m.card.red_flags_checked && m.card.red_flags_checked.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mb-3">
+                        {m.card.red_flags_checked.map((rf: string) => (
+                          <span key={rf} className="text-xs bg-green-50 text-green-600 px-1.5 py-0.5 rounded">✅ {rf}</span>
+                        ))}
+                      </div>
+                    )}
+
+                    {m.card.recommended_doctor && (
+                      <p className="text-xs text-gray-500 mb-3">👨‍⚕️ 推荐医生：{m.card.recommended_doctor}</p>
+                    )}
+
                     {m.card.dept_id ? (
                       <Link
                         to={`/patient/doctors?dept=${m.card.dept_id}&name=${encodeURIComponent(m.card.recommended_department)}`}
