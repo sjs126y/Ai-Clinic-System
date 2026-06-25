@@ -65,3 +65,22 @@
 - **commit message 用英文**，格式：`feat: xxx` / `fix: xxx` / `refactor: xxx`
 - **不要 commit 到 main**：main 只接受 merge
 - **.env 不能提交**，提供 .env.example
+
+## 开发服务管理
+
+启动服务：
+```bash
+# API (端口 8000)
+cd c:\Users\MR\Desktop\ai-clinic && .venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# 前端 (端口 5173)
+cd c:\Users\MR\Desktop\ai-clinic\frontend && npx vite --host 0.0.0.0 --port 5173
+```
+
+**测试结束后必须杀掉自己开的进程：**
+```bash
+for /f "tokens=5" %a in ('netstat -ano ^| findstr ":8000 :8001 :8002" ^| findstr LISTENING') do taskkill /F /PID %a
+for /f "tokens=5" %a in ('netstat -ano ^| findstr ":5173" ^| findstr LISTENING') do taskkill /F /PID %a
+```
+
+如果端口被占用（另一个 CC 的进程），换成 `--port 8001` 或 `--port 8002`。
