@@ -68,17 +68,15 @@ class Harness:
                 func_args = json.loads(tc["function"]["arguments"])
                 result = await self.tools.dispatch(func_name, func_args)
 
-                # 合成 tool result message
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc["id"],
-                        "content": json.dumps(result.data, ensure_ascii=False),
-                    }
-                )
+                tool_msg = {
+                    "role": "tool",
+                    "tool_call_id": tc["id"],
+                    "content": json.dumps(result.data, ensure_ascii=False),
+                }
 
                 if result.stops_loop:
-                    # 需要外部干预 → 保存历史，退出
+                    # 需要外部干预 → 保存历史（含 tool result），退出
+                    messages.append(tool_msg)
                     await self.memory.save(user_id, messages)
                     return AgentResponse(
                         type="tool",
@@ -86,11 +84,10 @@ class Harness:
                         data=result.data,
                     )
 
-                tool_results.append(
-                    {"tool_call_id": tc["id"], "role": "tool", "content": json.dumps(result.data, ensure_ascii=False)}
-                )
+                # 非停止工具：收集结果，循环结束后统一喂回 LLM
+                tool_results.append(tool_msg)
 
-            # 非停止工具的结果喂回 LLM 继续推理
+            # 喂回 LLM 继续推理
             messages.extend(tool_results)
 
         # 超出 max_steps
