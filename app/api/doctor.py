@@ -36,11 +36,14 @@ async def list_today_appointments(
 
     result = await db.execute(
         select(Appointment)
-        .options(joinedload(Appointment.patient))
+        .options(
+            joinedload(Appointment.patient),
+            joinedload(Appointment.doctor).joinedload(Doctor.user),
+        )
         .where(Appointment.doctor_id == doctor.id)
-        .order_by(Appointment.created_at.desc())
+        .order_by(Appointment.scheduled_date, Appointment.period)
     )
-    return result.scalars().all()
+    return result.unique().scalars().all()
 
 
 @router.patch("/appointments/{appointment_id}/start-consultation")

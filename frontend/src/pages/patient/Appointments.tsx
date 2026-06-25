@@ -71,6 +71,16 @@ export default function Appointments() {
                 </div>
                 {a.created_at && <div className="text-xs text-gray-400">创建于 {new Date(a.created_at).toLocaleString()}</div>}
               </div>
+              {a.status === "CONFIRMED" && (
+                <button
+                  onClick={async () => {
+                    try { await patientApi.cancelAppointment(a.id); patientApi.getMyAppointments().then(r => setMyAppts(r.data)); } catch { setMsg("取消失败"); }
+                  }}
+                  className="text-red-500 text-sm hover:text-red-700 flex-shrink-0"
+                >
+                  取消预约
+                </button>
+              )}
             </div>
           ))}
         </>

@@ -49,8 +49,9 @@
 | 包管理 | uv（`uv add` / `uv sync` / `uv run`） |
 | 部署 | Docker Compose（PG + Redis + API） |
 
-## 代码要求
+## 工作习惯
 
+- **并行优先**：独立的 Bash/Read/Write/Edit 调用一次消息多发，不等结果就发下一个。只有后面的依赖前面的输出时才顺序等。几个独立的检查（health/git/config）一起发，一次往返搞定。
 - 简洁，别过度设计
 - 一个文件尽量不超过 300 行
 - 类型标注完整

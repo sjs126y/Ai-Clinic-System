@@ -153,7 +153,7 @@ async def create_appointment(
             Appointment.patient_id == actual_patient_id,
             Appointment.doctor_id == req.doctor_id,
             Appointment.status.in_(active_statuses),
-        )
+        ).limit(1)
     )
     if existing_active.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="您已有该医生的进行中预约，请先完成后再预约")
@@ -165,7 +165,7 @@ async def create_appointment(
             Appointment.scheduled_date == req.scheduled_date,
             Appointment.period == req.period,
             Appointment.status.in_(active_statuses),
-        )
+        ).limit(1)
     )
     if existing_slot.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="您已预约该时段，请选择其他时间")
@@ -202,6 +202,44 @@ async def create_appointment(
         .where(Appointment.id == appointment.id)
     )
     return result.scalar_one()
+
+
+@router.patch("/appointments/{appointment_id}/cancel")
+async def cancel_appointment(
+    appointment_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """患者取消预约（仅 CONFIRMED 状态可取消）"""
+    result = await db.execute(
+        select(Appointment).where(Appointment.id == appointment_id)
+    )
+    appt = result.scalar_one_or_none()
+    if not appt:
+        raise HTTPException(status_code=404, detail="预约不存在")
+    if appt.patient_id != user.id:
+        raise HTTPException(status_code=403, detail="无权操作")
+    if appt.status != AppointmentStatus.CONFIRMED:
+        raise HTTPException(status_code=400, detail="仅已确认的预约可取消")
+
+    appt.status = AppointmentStatus.PENDING
+    # 释放排班名额
+    from app.models.schedule import Schedule as SchedModel
+
+    if appt.scheduled_date and appt.period:
+        sched_result = await db.execute(
+            select(SchedModel).where(
+                SchedModel.doctor_id == appt.doctor_id,
+                SchedModel.date == appt.scheduled_date,
+                SchedModel.period == appt.period,
+            )
+        )
+        schedule = sched_result.scalar_one_or_none()
+        if schedule and schedule.booked_count > 0:
+            schedule.booked_count -= 1
+
+    await db.commit()
+    return {"status": "ok", "message": "预约已取消"}
 
 
 @router.get("/appointments", response_model=list[AppointmentOut])

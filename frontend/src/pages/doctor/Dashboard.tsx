@@ -4,7 +4,16 @@ import { doctorApi } from "../../api/doctor";
 import { statusLabel, statusColor } from "../../components/StatusBadge";
 import Loading from "../../components/Loading";
 
-interface Appt { id: number; patient: { name: string }; scheduled_date: string; period: string; status: string; block_count?: number; prescription?: { id: number; review_outcome: string } }
+interface Appt {
+  id: number;
+  patient: { name: string; gender?: string; id?: number };
+  scheduled_date: string;
+  period: string;
+  status: string;
+  block_count?: number;
+  triage_result?: { summary?: string; urgency?: string; recommended_department?: string; red_flags_checked?: string[] };
+  prescription?: { id: number; review_outcome: string };
+}
 
 export default function Dashboard() {
   const [appts, setAppts] = useState<Appt[]>([]);
@@ -32,9 +41,21 @@ export default function Dashboard() {
             <div className="space-y-1">
               <div className="flex items-center gap-3">
                 <span className="font-semibold">{a.patient?.name || "未知"}</span>
+                {a.patient?.gender && <span className="text-xs text-gray-400">{a.patient.gender === "M" ? "男" : "女"}</span>}
                 <span className="text-sm text-gray-500">{a.scheduled_date} {a.period === "AM" ? "上午" : "下午"}</span>
                 <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusColor(a.status)}`}>{statusLabel(a.status)}</span>
+                {a.triage_result?.urgency && a.triage_result.urgency !== "low" && (
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${a.triage_result.urgency === "emergency" ? "bg-red-100 text-red-600" : "bg-orange-100 text-orange-600"}`}>
+                    {a.triage_result.urgency === "emergency" ? "紧急" : "需关注"}
+                  </span>
+                )}
               </div>
+              {a.triage_result?.summary && (
+                <div className="text-xs text-gray-500">AI 预问诊: {a.triage_result.summary.slice(0, 80)}</div>
+              )}
+              {a.triage_result?.red_flags_checked && a.triage_result.red_flags_checked.length > 0 && (
+                <div className="text-xs text-gray-400">红旗筛查: {a.triage_result.red_flags_checked.join("、")}</div>
+              )}
               {a.block_count ? <div className="text-xs text-red-500">已驳回 {a.block_count} 次</div> : null}
               {a.prescription?.review_outcome && (
                 <div className="text-xs text-gray-500">

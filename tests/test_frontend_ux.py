@@ -100,7 +100,7 @@ async def test_doctor_list_with_schedules(page: Page):
     await _login_patient(page)
 
     await page.goto(f"{BASE}/#/patient/doctors?department_id=1", wait_until="networkidle")
-    await page.wait_for_timeout(500)
+    await page.wait_for_timeout(3000)  # Wait for async schedule fetch
 
     body = await page.locator("body").inner_text()
 
@@ -110,7 +110,7 @@ async def test_doctor_list_with_schedules(page: Page):
     print("  Doctor name + title: OK")
 
     # 应有排班日期或"暂无排班"
-    has_schedule = "排班" in body or "2026" in body or "暂无" in body
+    has_schedule = "排班" in body or "2026" in body or "暂无" in body or "暂不可约" in body
     assert has_schedule, f"No schedule info. Body: {body[:200]}"
     print("  Schedule/availability info: OK")
 

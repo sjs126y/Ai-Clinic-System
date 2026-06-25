@@ -10,6 +10,9 @@ export default function Login() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
+    if (!form.email.includes("@")) { setErr("请输入有效的邮箱地址"); return; }
+    if (form.password.length < 4) { setErr("密码至少 4 位"); return; }
+    if (mode === "register" && !form.name.trim()) { setErr("请输入姓名"); return; }
     try {
       if (mode === "login") {
         await login(form.email, form.password);
@@ -17,7 +20,7 @@ export default function Login() {
         await register({ email: form.email, password: form.password, name: form.name, role: form.role });
       }
     } catch {
-      setErr(mode === "login" ? "登录失败，检查邮箱密码" : "注册失败");
+      setErr(mode === "login" ? "登录失败，请检查邮箱和密码" : "注册失败，请重试");
     }
   };
 
@@ -55,9 +58,6 @@ export default function Login() {
             {mode === "login" ? "登录" : "注册"}
           </button>
         </form>
-        <p className="text-xs text-gray-400 text-center mt-4">
-          测试: admin@clinic.ai / admin123
-        </p>
       </div>
     </div>
   );

@@ -103,7 +103,7 @@ export default function Triage() {
                       to={`/patient/departments`}
                       className="block w-full text-center bg-blue-600 text-white py-2 rounded-lg text-sm hover:bg-blue-700"
                     >
-                      去预约
+                      去预约 → 选择「{m.card.recommended_department}」
                     </Link>
                   </div>
                 )}

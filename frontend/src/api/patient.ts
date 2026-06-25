@@ -20,6 +20,8 @@ export const patientApi = {
     patient_id?: number;
   }) => api.post("/patient/appointments", data),
   getMyAppointments: () => api.get("/patient/appointments"),
+  cancelAppointment: (apptId: number) =>
+    api.patch(`/patient/appointments/${apptId}/cancel`),
   createReview: (apptId: number, data: {
     doctor_id: number;
     rating: number;
