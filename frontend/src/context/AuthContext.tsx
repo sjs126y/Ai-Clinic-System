@@ -11,6 +11,7 @@ interface User {
 interface AuthContextType {
   user: User | null;
   token: string | null;
+  loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (data: { email: string; password: string; name: string; role: string }) => Promise<void>;
   logout: () => void;
@@ -21,13 +22,18 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("token"));
+  const [loading, setLoading] = useState(!!localStorage.getItem("token"));
 
   useEffect(() => {
     if (token) {
-      authApi.me().then(r => setUser(r.data)).catch(() => {
+      setLoading(true);
+      authApi.me().then(r => { setUser(r.data); setLoading(false); }).catch(() => {
         localStorage.clear();
         setToken(null);
+        setLoading(false);
       });
+    } else {
+      setLoading(false);
     }
   }, [token]);
 
@@ -51,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

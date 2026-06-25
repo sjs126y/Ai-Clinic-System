@@ -87,6 +87,27 @@ async def update_department(
     return dept
 
 
+@router.delete("/departments/{dept_id}")
+async def delete_department(
+    dept_id: int,
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.models.doctor import Doctor as DoctorModel
+
+    result = await db.execute(select(Department).where(Department.id == dept_id))
+    dept = result.scalar_one_or_none()
+    if not dept:
+        raise HTTPException(status_code=404, detail="科室不存在")
+    # 检查科室下是否有医生
+    docs = await db.execute(select(DoctorModel).where(DoctorModel.department_id == dept_id))
+    if docs.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="科室下有医生，无法删除")
+    await db.delete(dept)
+    await db.commit()
+    return {"status": "ok"}
+
+
 # ─── 医生管理 ───
 
 

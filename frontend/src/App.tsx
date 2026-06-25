@@ -17,17 +17,18 @@ import AdminEscalations from "./pages/admin/Escalations";
 import AdminRag from "./pages/admin/RagManagement";
 
 function ProtectedRoute({ role, children }: { role?: string; children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  if (loading) return <div className="flex justify-center py-20"><p className="text-gray-400">加载中...</p></div>;
   if (!user) return <Navigate to="/login" />;
   if (role && user.role !== role) return <Navigate to="/" />;
   return <>{children}</>;
 }
 
 function AppRoutes() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
+      <Route path="/login" element={!loading && user ? <Navigate to="/" /> : <Login />} />
       <Route element={<Layout />}>
         <Route path="/patient/departments" element={<ProtectedRoute role="patient"><PatientDepartments /></ProtectedRoute>} />
         <Route path="/patient/doctors" element={<ProtectedRoute role="patient"><PatientDoctors /></ProtectedRoute>} />

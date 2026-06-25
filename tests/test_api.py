@@ -334,13 +334,16 @@ async def test_admin_stats(client):
 @pytest.mark.asyncio
 async def test_admin_create_department_201(client):
     token = await _get_admin_token(client)
+    dept_name = f"测试科室{_r()}"
     resp = await client.post(
         "/api/admin/departments",
-        json={"name": f"测试科室{_r()}"},
+        json={"name": dept_name},
         headers=_auth(token),
     )
-    # 修复后 admin 端点接受 JSON body
     assert resp.status_code == 201
+    # 清理：删除测试创建的科室
+    dept_id = resp.json()["id"]
+    await client.delete(f"/api/admin/departments/{dept_id}", headers=_auth(token))
 
 
 @pytest.mark.asyncio
