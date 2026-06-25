@@ -13,6 +13,7 @@ import AdminDashboard from "./pages/admin/Dashboard";
 import AdminDepartments from "./pages/admin/Departments";
 import AdminDoctors from "./pages/admin/Doctors";
 import AdminEscalations from "./pages/admin/Escalations";
+import AdminRag from "./pages/admin/RagManagement";
 
 function ProtectedRoute({ role, children }: { role?: string; children: React.ReactNode }) {
   const { user } = useAuth();
@@ -38,6 +39,7 @@ function AppRoutes() {
         <Route path="/admin/departments" element={<ProtectedRoute role="admin"><AdminDepartments /></ProtectedRoute>} />
         <Route path="/admin/doctors" element={<ProtectedRoute role="admin"><AdminDoctors /></ProtectedRoute>} />
         <Route path="/admin/escalations" element={<ProtectedRoute role="admin"><AdminEscalations /></ProtectedRoute>} />
+        <Route path="/admin/rag" element={<ProtectedRoute role="admin"><AdminRag /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to={user?.role === "patient" ? "/patient/departments" : user?.role === "doctor" ? "/doctor/dashboard" : "/admin/dashboard"} />} />
       </Route>
     </Routes>

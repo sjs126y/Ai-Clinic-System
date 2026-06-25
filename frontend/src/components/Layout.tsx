@@ -16,6 +16,7 @@ const NAV = {
     { to: "/admin/departments", label: "科室管理" },
     { to: "/admin/doctors", label: "医生管理" },
     { to: "/admin/escalations", label: "升级处理" },
+    { to: "/admin/rag", label: "知识库" },
   ],
 };
 
