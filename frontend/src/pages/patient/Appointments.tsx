@@ -5,7 +5,7 @@ import { statusLabel, statusColor } from "../../components/StatusBadge";
 import Loading from "../../components/Loading";
 
 interface Schedule { id: number; date: string; period: string; available: number; }
-interface MyAppt { id: number; doctor_id: number; department_id: number; scheduled_date: string; period: string; status: string; block_count: number; created_at: string; doctor?: { user?: { name?: string } }; }
+interface MyAppt { id: number; doctor_id: number; department_id: number; scheduled_date: string; period: string; status: string; block_count: number; created_at: string; doctor?: { user?: { name?: string } }; department?: { name?: string }; }
 
 export default function Appointments() {
   const [search] = useSearchParams();
@@ -65,7 +65,8 @@ export default function Appointments() {
                   <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusColor(a.status)}`}>{statusLabel(a.status)}</span>
                 </div>
                 <div className="text-sm text-gray-500">
-                  {a.doctor?.user?.name && <span>医生: {a.doctor.user.name}</span>}
+                  {a.department?.name && <span>科室: {a.department.name}</span>}
+                  {a.doctor?.user?.name && <span className="ml-3">医生: {a.doctor.user.name}</span>}
                   {a.block_count > 0 && <span className="ml-3 text-red-500">AI 驳回 {a.block_count} 次</span>}
                 </div>
                 {a.created_at && <div className="text-xs text-gray-400">创建于 {new Date(a.created_at).toLocaleString()}</div>}

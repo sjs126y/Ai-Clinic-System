@@ -167,6 +167,10 @@ async def list_my_appointments(
 ):
     result = await db.execute(
         select(Appointment)
+        .options(
+            joinedload(Appointment.doctor).joinedload(Doctor.user),
+            joinedload(Appointment.department),
+        )
         .where(Appointment.patient_id == user.id)
         .order_by(Appointment.created_at.desc())
     )

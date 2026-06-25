@@ -45,6 +45,8 @@ class AppointmentOut(BaseModel):
     triage_result: dict | None = None
     block_count: int = 0
     created_at: datetime.datetime | None = None
+    doctor: "DoctorPublic | None" = None  # noqa: F821
+    department: DepartmentOut | None = None
 
     model_config = {"from_attributes": True}
 
@@ -83,5 +85,5 @@ class CreateScheduleRequest(BaseModel):
     max_patients: int = 20
 
 
-from app.schemas.auth import UserOut, DoctorOut  # noqa: E402
+from app.schemas.auth import UserOut, DoctorOut, DoctorPublic  # noqa: E402
 from app.schemas.prescription import PrescriptionOut  # noqa: E402
