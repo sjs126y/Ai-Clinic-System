@@ -24,7 +24,11 @@ from app.schemas.appointment import (
     UpdateMedicineRequest,
 )
 
-router = APIRouter(prefix="/api/admin", tags=["管理端"])
+router = APIRouter(
+    prefix="/api/admin",
+    tags=["管理端"],
+    responses={401: {"description": "需要管理员权限"}},
+)
 
 
 @router.get("/stats")

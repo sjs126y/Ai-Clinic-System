@@ -40,7 +40,12 @@ async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     return user
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    summary="用户登录",
+    description="返回 JWT token，限流 5次/分/IP。患者: patient@clinic.ai/123456，医生: d_张心远@clinic.ai/123456，管理员: admin@clinic.ai/admin123",
+)
 async def login(
     req: LoginRequest,
     request: Request,

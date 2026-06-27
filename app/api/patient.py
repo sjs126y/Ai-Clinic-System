@@ -29,7 +29,11 @@ from app.rate_limit import triage_limiter
 from app.agents.memory import MemoryProvider
 from app.agents.triage.adapter import TriageAdapter
 
-router = APIRouter(prefix="/api/patient", tags=["患者端"])
+router = APIRouter(
+    prefix="/api/patient",
+    tags=["患者端"],
+    responses={401: {"description": "未登录或 token 过期"}},
+)
 
 
 # ─── 科室 ───
@@ -390,11 +394,30 @@ async def start_triage(
     message: str,
     request: Request,
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
     _rate: None = Depends(triage_limiter),
 ):
     """开始或继续 AI 预问诊"""
     if not _main.redis:
         raise HTTPException(status_code=503, detail="Redis 不可用")
+
+    # 将 PENDING 预约推进到 TRIAGE 状态
+    if user.role == UserRole.PATIENT:
+        from app.models.appointment import Appointment as ApptModel
+
+        pending_appt = await db.execute(
+            select(ApptModel)
+            .where(
+                ApptModel.patient_id == user.id,
+                ApptModel.status == AppointmentStatus.PENDING,
+            )
+            .limit(1)
+        )
+        appt = pending_appt.scalar_one_or_none()
+        if appt:
+            appt.status = AppointmentStatus.TRIAGE
+            await db.commit()
+
     adapter = _get_triage_adapter()
     result = await adapter.run(
         user_id=user.id,

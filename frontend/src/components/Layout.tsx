@@ -10,6 +10,7 @@ const NAV = {
   doctor: [
     { to: "/doctor/dashboard", label: "今日患者" },
     { to: "/doctor/schedules", label: "我的排班" },
+    { to: "/doctor/reviews", label: "患者评价" },
   ],
   admin: [
     { to: "/admin/dashboard", label: "统计" },

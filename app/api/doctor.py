@@ -18,7 +18,11 @@ from app.schemas.prescription import (
     PrescriptionOut,
 )
 
-router = APIRouter(prefix="/api/doctor", tags=["医生端"])
+router = APIRouter(
+    prefix="/api/doctor",
+    tags=["医生端"],
+    responses={401: {"description": "未登录或 token 过期"}},
+)
 
 # ─── 看诊 ───
 
