@@ -19,7 +19,6 @@ def run_ai_review(self, prescription_id: int):
     from app.models.appointment import Appointment, AppointmentStatus
     from app.models.agent_score import AgentScore
     from app.agents.review import current_review_strategy
-    from app.rag.retriever import retrieve_by_drugs
     from sqlalchemy import select
     from sqlalchemy.orm import joinedload
 
@@ -51,6 +50,7 @@ def run_ai_review(self, prescription_id: int):
             rag_context = []
             if drug_names:
                 try:
+                    from app.rag.retriever import retrieve_by_drugs
                     rag_context = await retrieve_by_drugs(db, drug_names, top_k=5)
                 except Exception:
                     pass
