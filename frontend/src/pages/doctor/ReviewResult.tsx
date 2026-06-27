@@ -9,20 +9,24 @@ export default function ReviewResult() {
   const [polling, setPolling] = useState(true);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval>;
+    let timer: ReturnType<typeof setTimeout>;
+    let cancelled = false;
     const fetch = () => {
       doctorApi.getReview(Number(prescriptionId)).then(r => {
+        if (cancelled) return;  // 组件已卸载，跳过 setState
         setData(r.data);
-        // 如果是 PENDING 且没错误，继续轮询（最多 2 分钟）
         if (r.data.review_outcome === "PENDING" && !r.data.review_detail?.error) {
-          if (polling) timer = setTimeout(fetch, 3000);
+          timer = setTimeout(fetch, 3000);
         } else {
           setPolling(false);
         }
       });
     };
     fetch();
-    return () => { clearTimeout(timer); };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [prescriptionId]);
 
   if (!data) return <Loading text="加载审核结果..." />;

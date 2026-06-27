@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { patientApi } from "../../api/patient";
+import Loading from "../../components/Loading";
 
 interface Dept { id: number; name: string; description?: string; }
 
@@ -11,10 +12,18 @@ const DEPT_ICONS: Record<string, string> = {
 
 export default function Departments() {
   const [depts, setDepts] = useState<Dept[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    patientApi.getDepartments().then(r => setDepts(r.data));
+    patientApi.getDepartments()
+      .then(r => setDepts(r.data))
+      .catch(() => setError("无法加载科室列表"))
+      .finally(() => setLoading(false));
   }, []);
+
+  if (loading) return <Loading />;
+  if (error) return <div className="text-center py-20 text-gray-400">{error}</div>;
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -23,6 +32,12 @@ export default function Departments() {
         <p className="text-gray-400 text-sm mt-1">根据症状选择合适的科室就诊</p>
       </div>
 
+      {depts.length === 0 ? (
+        <div className="text-center py-16">
+          <p className="text-4xl mb-3">🏥</p>
+          <p className="text-gray-400">暂无科室</p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {depts.map(d => (
           <Link
@@ -42,6 +57,7 @@ export default function Departments() {
           </Link>
         ))}
       </div>
+      )}
     </div>
   );
 }

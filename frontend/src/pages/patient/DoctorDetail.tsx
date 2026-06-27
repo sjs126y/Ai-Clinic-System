@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { patientApi } from "../../api/patient";
+import Loading from "../../components/Loading";
 
 interface DoctorInfo {
   id: number; user_id: number; department_id: number;
@@ -12,15 +13,29 @@ export default function DoctorDetail() {
   const { id } = useParams<{ id: string }>();
   const [doctor, setDoctor] = useState<DoctorInfo | null>(null);
   const [slotCount, setSlotCount] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!id) return;
-    patientApi.getDoctorDetail(Number(id)).then(r => setDoctor(r.data));
-    patientApi.getSchedules(Number(id), { days: 7 }).then(r => setSlotCount(r.data.length));
+    setLoading(true); setError("");
+    Promise.all([
+      patientApi.getDoctorDetail(Number(id)),
+      patientApi.getSchedules(Number(id), { days: 7 }),
+    ])
+      .then(([dr, sr]) => { setDoctor(dr.data); setSlotCount(sr.data.length); })
+      .catch(() => setError("无法加载医生信息，请稍后重试"))
+      .finally(() => setLoading(false));
   }, [id]);
 
-  if (!doctor) {
-    return <div className="max-w-2xl mx-auto text-center py-20 text-gray-400">加载中...</div>;
+  if (loading) return <Loading />;
+  if (error || !doctor) {
+    return (
+      <div className="max-w-2xl mx-auto text-center py-20">
+        <p className="text-gray-400">{error || "医生不存在"}</p>
+        <Link to="/patient/departments" className="text-blue-500 mt-3 inline-block">← 返回科室列表</Link>
+      </div>
+    );
   }
 
   const d = doctor;

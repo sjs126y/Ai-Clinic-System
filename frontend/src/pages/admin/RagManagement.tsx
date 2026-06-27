@@ -71,7 +71,7 @@ export default function RagManagement() {
       {/* 操作 */}
       <div className="space-y-3">
         <div className="border rounded-lg p-4">
-          <h3 className="font-semibold mb-2">重建知识库（23 条中文规则）</h3>
+          <h3 className="font-semibold mb-2">重建知识库（当前 {ragStats?.total_embeddings ?? "—"} 条）</h3>
           <button onClick={reingest} disabled={loading} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50">执行重建</button>
         </div>
 
