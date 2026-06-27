@@ -36,6 +36,7 @@ async def get_stats(
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
+    from datetime import date
     from sqlalchemy import func
 
     patient_count = (
@@ -51,11 +52,69 @@ async def get_stats(
         await db.execute(select(func.count()).select_from(Appointment))
     ).scalar()
 
+    # 今日预约
+    today = date.today()
+    today_count = (
+        await db.execute(
+            select(func.count())
+            .select_from(Appointment)
+            .where(Appointment.scheduled_date == today)
+        )
+    ).scalar()
+
+    # 各状态分布
+    status_rows = (
+        await db.execute(
+            select(Appointment.status, func.count()).group_by(Appointment.status)
+        )
+    ).all()
+    status_breakdown = {s.value: c for s, c in status_rows}
+
+    # 处方审核统计
+    from app.models.prescription import Prescription
+
+    total_reviewed = (
+        await db.execute(
+            select(func.count())
+            .select_from(Prescription)
+            .where(Prescription.review_outcome.isnot(None))
+        )
+    ).scalar()
+    normal_count = (
+        await db.execute(
+            select(func.count())
+            .select_from(Prescription)
+            .where(Prescription.review_outcome == "NORMAL")
+        )
+    ).scalar()
+    warning_count = (
+        await db.execute(
+            select(func.count())
+            .select_from(Prescription)
+            .where(Prescription.review_outcome == "WARNING")
+        )
+    ).scalar()
+    block_count = (
+        await db.execute(
+            select(func.count())
+            .select_from(Prescription)
+            .where(Prescription.review_outcome == "BLOCK")
+        )
+    ).scalar()
+
     return {
         "patients": patient_count,
         "doctors": doctor_count,
         "departments": dept_count,
         "appointments": appt_count,
+        "today_appointments": today_count,
+        "status_breakdown": status_breakdown,
+        "review_stats": {
+            "total": total_reviewed,
+            "normal": normal_count,
+            "warning": warning_count,
+            "block": block_count,
+        },
     }
 
 
@@ -73,6 +132,7 @@ async def create_department(
     await db.commit()
     await db.refresh(dept)
     from app.entity_cache import refresh_departments
+
     await refresh_departments()
     return dept
 
@@ -94,6 +154,7 @@ async def update_department(
         dept.description = req.description
     await db.commit()
     from app.entity_cache import refresh_departments
+
     await refresh_departments()
     return dept
 
@@ -119,6 +180,7 @@ async def delete_department(
     await db.delete(dept)
     await db.commit()
     from app.entity_cache import refresh_departments
+
     await refresh_departments()
     return {"status": "ok"}
 
@@ -156,6 +218,7 @@ async def add_doctor(
     # eager load user 关系以便序列化返回
     await db.refresh(doctor, attribute_names=["user"])
     from app.entity_cache import refresh_doctors
+
     await refresh_doctors()
     return doctor
 
@@ -189,6 +252,7 @@ async def update_doctor(
     await db.commit()
     await db.refresh(doctor)
     from app.entity_cache import refresh_doctors
+
     await refresh_doctors()
     return doctor
 
@@ -205,18 +269,25 @@ async def delete_doctor(
         raise HTTPException(status_code=404, detail="医生不存在")
     # 检查是否有进行中的预约
     active_appt = await db.execute(
-        select(Appointment).where(
+        select(Appointment)
+        .where(
             Appointment.doctor_id == doctor_id,
-            Appointment.status.in_([
-                AppointmentStatus.CONFIRMED,
-                AppointmentStatus.IN_CONSULTATION,
-                AppointmentStatus.PRESCRIPTION_REVIEW,
-                AppointmentStatus.DISPENSING,
-            ])
-        ).limit(1)
+            Appointment.status.in_(
+                [
+                    AppointmentStatus.CONFIRMED,
+                    AppointmentStatus.IN_CONSULTATION,
+                    AppointmentStatus.PRESCRIPTION_REVIEW,
+                    AppointmentStatus.DISPENSING,
+                ]
+            ),
+        )
+        .limit(1)
     )
     if active_appt.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="该医生有进行中的预约，无法删除。请先处理完所有预约后再删除")
+        raise HTTPException(
+            status_code=409,
+            detail="该医生有进行中的预约，无法删除。请先处理完所有预约后再删除",
+        )
     user_result = await db.execute(select(User).where(User.id == doctor.user_id))
     associated_user = user_result.scalar_one_or_none()
     await db.delete(doctor)
@@ -224,6 +295,7 @@ async def delete_doctor(
         await db.delete(associated_user)
     await db.commit()
     from app.entity_cache import refresh_doctors
+
     await refresh_doctors()
     return {"status": "ok"}
 
@@ -244,11 +316,13 @@ async def create_schedule(
         raise HTTPException(status_code=400, detail="不能为过去日期创建排班")
     # 不允许重复（同医生 + 同日期 + 同时段）
     existing = await db.execute(
-        select(Schedule).where(
+        select(Schedule)
+        .where(
             Schedule.doctor_id == req.doctor_id,
             Schedule.date == req.date,
             Schedule.period == req.period.upper(),
-        ).limit(1)
+        )
+        .limit(1)
     )
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="该医生同时段已有排班")
@@ -266,7 +340,10 @@ async def create_schedule(
     from app.schedule_cache import set_available
 
     await set_available(
-        sched.doctor_id, sched.date, sched.period, sched.max_patients - sched.booked_count
+        sched.doctor_id,
+        sched.date,
+        sched.period,
+        sched.max_patients - sched.booked_count,
     )
     return sched
 
