@@ -11,7 +11,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from app.main import redis
+def _r():
+    import app.main as _m
+    return _m.redis
+
 
 # Key 命名：cache:{entity}:{scope}
 KEY_DEPTS = "cache:depts:all"
@@ -20,23 +23,26 @@ KEY_DOC_BY_ID = "cache:doc:patient:{}"  # 单个医生
 
 
 async def _cache_get(key: str) -> list[dict] | dict | None:
-    if not redis:
+    r = _r()
+    if not r:
         return None
-    raw = await redis.get(key)
+    raw = await r.get(key)
     return json.loads(raw) if raw else None
 
 
 async def _cache_set(key: str, data: Any) -> None:
-    if not redis:
+    r = _r()
+    if not r:
         return
-    await redis.set(key, json.dumps(data, ensure_ascii=False))
+    await r.set(key, json.dumps(data, ensure_ascii=False))
 
 
 async def _cache_delete(*keys: str) -> None:
-    if not redis:
+    r = _r()
+    if not r:
         return
     for k in keys:
-        await redis.delete(k)
+        await r.delete(k)
 
 
 # ─── Departments ───

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from fastapi import Request, HTTPException
 
-from app.main import redis
-
 
 class RateLimiter:
     """可配置限流器工厂，避免 lambda 导致的 FastAPI 参数解析问题"""
@@ -16,7 +14,10 @@ class RateLimiter:
         self.window_seconds = window_seconds
 
     async def __call__(self, request: Request) -> None:
-        if not redis:
+        import app.main as _m  # noqa: F811 — 动态读，lifespan 赋值后生效
+
+        r = _m.redis
+        if not r:
             return
 
         # 优先读 X-Forwarded-For（反向代理后 client.host 永远是 127.0.0.1）
@@ -26,9 +27,9 @@ class RateLimiter:
         )
         key = f"rate:{self.key_prefix}:{client_ip}"
 
-        current = await redis.incr(key)
+        current = await r.incr(key)
         if current == 1:
-            await redis.expire(key, self.window_seconds)
+            await r.expire(key, self.window_seconds)
 
         if current > self.max_requests:
             raise HTTPException(status_code=429, detail="请求过于频繁，请稍后再试")
