@@ -1,0 +1,156 @@
+{
+  "meta": {
+    "version": "1.0",
+    "description": "编写CC 测试规范 — 修完代码必须按此清单逐项验证，不准跳步骤",
+    "last_updated": "2026-06-27T04:00:00+08:00",
+    "rules": [
+      "修完任何代码 → 先跑本清单的单元测试 → 再跑集成测试 → 不能跳过",
+      "每个新增的 HTTP 端点，必须有一条对应的独立 curl/httpx 验证步骤",
+      "每发现一个漏测的问题 → 立刻把对应测试项加进本文件",
+      "测试 CC 读到本文件的 test_commands 会自动执行，不需要手动通知"
+    ]
+  },
+  "checklist": {
+    "pre_test": [
+      "后端是否在跑 (curl http://127.0.0.1:8002/health)",
+      "前端是否在跑 (curl http://localhost:5173)",
+      "Docker PostgreSQL/Redis 是否正常 (docker ps)",
+      "最近一次 commit 是否已经 ruff format + ruff check"
+    ],
+    "api_unit": [
+      {
+        "name": "认证 — 登录成功",
+        "method": "POST",
+        "url": "/api/auth/login",
+        "body": {"email": "patient@clinic.ai", "password": "123456"},
+        "expect": "200, body 包含 access_token"
+      },
+      {
+        "name": "患者 — 科室列表",
+        "method": "GET",
+        "url": "/api/patient/departments",
+        "expect": "200, 返回 8 个科室"
+      },
+      {
+        "name": "患者 — 医生列表",
+        "method": "GET",
+        "url": "/api/patient/doctors?department_id=33",
+        "expect": "200, 返回心内科医生"
+      },
+      {
+        "name": "患者 — 排班查询",
+        "method": "GET",
+        "url": "/api/patient/schedules?doctor_id=49&days=7",
+        "expect": "200, 返回未来7天排班"
+      },
+      {
+        "name": "患者 — 预约列表",
+        "method": "GET",
+        "url": "/api/patient/appointments",
+        "expect": "200, 返回数组"
+      },
+      {
+        "name": "患者 — 预约详情",
+        "method": "GET",
+        "url": "/api/patient/appointments/{id}",
+        "expect": "200, 含 doctor/department/prescription"
+      },
+      {
+        "name": "患者 — 药品搜索",
+        "method": "GET",
+        "url": "/api/patient/medicines?search=阿莫",
+        "expect": "200, 返回至少1条结果 (阿莫西林)"
+      },
+      {
+        "name": "患者 — 药品搜索空查询",
+        "method": "GET",
+        "url": "/api/patient/medicines?search=",
+        "expect": "200, 返回前10条"
+      },
+      {
+        "name": "医生 — 看诊列表",
+        "method": "GET",
+        "url": "/api/doctor/appointments",
+        "expect": "200, 返回数组（非500）"
+      },
+      {
+        "name": "医生 — 处方审核结果",
+        "method": "GET",
+        "url": "/api/doctor/prescriptions/{id}/review",
+        "expect": "200, 含 review_outcome"
+      },
+      {
+        "name": "管理 — 系统统计",
+        "method": "GET",
+        "url": "/api/admin/stats",
+        "expect": "200, 含 patients/doctors/departments/appointments"
+      },
+      {
+        "name": "管理 — RAG 统计",
+        "method": "GET",
+        "url": "/api/admin/rag/stats",
+        "expect": "200, 含 total_embeddings"
+      },
+      {
+        "name": "AI — 预问诊开始",
+        "method": "POST",
+        "url": "/api/patient/triage/start?message=头疼",
+        "expect": "200, 返回 question 或 complete 类型"
+      }
+    ],
+    "api_integration": [
+      {
+        "name": "注册新患者 → 登录 → 查科室",
+        "steps": [
+          "POST /api/auth/register (新邮箱)",
+          "POST /api/auth/login",
+          "GET /api/patient/departments"
+        ]
+      },
+      {
+        "name": "患者预约 → 取消 → 再预约",
+        "steps": [
+          "GET /api/patient/schedules?doctor_id=49&days=7",
+          "POST /api/patient/appointments (选可用时段)",
+          "PATCH /api/patient/appointments/{id}/cancel",
+          "POST /api/patient/appointments (再次预约)"
+        ]
+      },
+      {
+        "name": "医生开处方 → AI审核 → 结果查询",
+        "steps": [
+          "GET /api/doctor/appointments",
+          "PATCH /api/doctor/appointments/{id}/start-consultation",
+          "POST /api/doctor/prescriptions",
+          "GET /api/doctor/prescriptions/{id}/review (轮询直到非PENDING)"
+        ]
+      }
+    ],
+    "db": [
+      "SELECT COUNT(*) FROM medicines — 应为 36",
+      "SELECT COUNT(*) FROM knowledge_embeddings — 应 > 0",
+      "SELECT COUNT(*) FROM schedules — 应 > 0",
+      "SELECT COUNT(*) FROM appointments — 应 > 0"
+    ],
+    "frontend_smoke": [
+      "http://localhost:5173 能打开",
+      "登录页 — patient@clinic.ai / 123456 能登录",
+      "医生登录 — d_张心远@clinic.ai / 123456 能登录",
+      "管理登录 — admin@clinic.ai / admin123 能登录"
+    ]
+  },
+  "log": [
+    {
+      "date": "2026-06-27",
+      "issue": "药品搜索 API 忘记独立测试 — 只测了全链路，漏了单端点。DB 表空导致返回 0 结果。",
+      "fix": "加 checklist.api_unit: 药品搜索, 药品搜索空查询",
+      "lesson": "新增端点 → 独立验证，不等 UI 流程"
+    },
+    {
+      "date": "2026-06-26",
+      "issue": "GET /api/doctor/appointments 返回 500 — MissingGreenlet。开发时只测了创建处方，没独立测看诊列表端点",
+      "fix": "加 checklist.api_unit: 医生看诊列表",
+      "lesson": "每个 GET 端点独立测，不依赖前端点击触发"
+    }
+  ]
+}

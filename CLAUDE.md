@@ -48,7 +48,7 @@
 | ORM | SQLAlchemy 2.0 + asyncpg |
 | 迁移 | Alembic |
 | 嵌入模型 | BGE-M3（1024 维） |
-| 异步任务 | Dramatiq + Redis |
+| 异步任务 | Celery + Redis（处方审核、康复指导） |
 | LLM 调用 | httpx 异步（对接 DeepSeek / OpenAI 兼容 API） |
 | 包管理 | uv（`uv add` / `uv sync` / `uv run`） |
 | 部署 | Docker Compose（PG + Redis + API） |
@@ -96,6 +96,12 @@ cd c:/Users/MR/Desktop/ai-clinic && docker compose up -d
 ```bash
 # 后端 (端口 8002)
 bash scripts/dev.sh
+
+# Celery Worker（审核 + 康复指导异步任务）
+uv run celery -A app.celery_app worker --concurrency=3 --loglevel=info
+
+# Flower 监控面板（端口 5555，查看任务状态）
+uv run celery -A app.celery_app flower --port=5555
 
 # 前端 (端口 5173，Vite proxy → 8002)
 cd frontend && npm run dev

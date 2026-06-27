@@ -1,7 +1,8 @@
-"""处方审核 Adapter — 管道路由 A→B→C→互评"""
+"""处方审核 Adapter — 管道路由 A+B并行→C→互评并行"""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -16,7 +17,7 @@ from app.agents.review.prompts import (
 
 
 class ReviewAdapter:
-    """处方审核适配器 — 编排 A→B→C 管道"""
+    """处方审核适配器 — 3 次串行 LLM 调用（A+B并行→C→互评并行）"""
 
     def __init__(self, mode: str = "review"):
         self.config = get_mode_preset(mode)
@@ -39,28 +40,25 @@ class ReviewAdapter:
             f"- [{r['severity']}] {r['drugs']}: {r['text']}" for r in rag_context
         )
 
-        # 1. Agent A 审核
-        a_result = await self._call_reviewer(
-            "reviewer_a",
-            REVIEWER_A_PROMPT.format(
-                rag_context=rag_text or "无相关知识检索结果",
-                patient_info=json.dumps(patient_info, ensure_ascii=False),
-            ),
-            f"请审核以下处方：\n{prescription_text}",
+        # ── Phase 1: Agent A + Agent B 并行 ──
+        a_prompt = REVIEWER_A_PROMPT.format(
+            rag_context=rag_text or "无相关知识检索结果",
+            patient_info=json.dumps(patient_info, ensure_ascii=False),
+        )
+        b_prompt = REVIEWER_B_PROMPT.format(
+            rag_context=rag_text or "无相关知识检索结果",
+            prescription_info=prescription_text,
+            a_conclusion="Agent A 正在并行审核中，请独立完成你的审核",
         )
 
-        # 2. Agent B 反驳
-        b_result = await self._call_reviewer(
-            "reviewer_b",
-            REVIEWER_B_PROMPT.format(
-                rag_context=rag_text or "无相关知识检索结果",
-                prescription_info=prescription_text,
-                a_conclusion=json.dumps(a_result, ensure_ascii=False, indent=2),
+        a_result, b_result = await asyncio.gather(
+            self._call_reviewer(
+                "reviewer_a", a_prompt, f"请审核以下处方：\n{prescription_text}"
             ),
-            "请挑战以上审核结论",
+            self._call_reviewer("reviewer_b", b_prompt, "请独立审核以上处方"),
         )
 
-        # 3. Agent C 裁判
+        # ── Phase 2: Agent C 裁判（依赖 A+B）──
         c_result = await self._call_reviewer(
             "reviewer_c",
             REVIEWER_C_PROMPT.format(
@@ -71,9 +69,11 @@ class ReviewAdapter:
             "请做出最终裁决",
         )
 
-        # 4. 互评（并行）
-        score_a = await self._score("Agent A", a_result, c_result, prescription_text)
-        score_b = await self._score("Agent B", b_result, c_result, prescription_text)
+        # ── Phase 3: 互评并行（依赖 C）──
+        score_a, score_b = await asyncio.gather(
+            self._score("Agent A", a_result, c_result, prescription_text),
+            self._score("Agent B", b_result, c_result, prescription_text),
+        )
 
         outcome = c_result.get("outcome", "WARNING")
         if isinstance(outcome, str):

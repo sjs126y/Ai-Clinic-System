@@ -34,10 +34,15 @@ def _get_reranker() -> CrossEncoder:
 
 async def encode_dense(texts: list[str]) -> list[list[float]]:
     """将文本编码为稠密向量（1024-dim），归一化后适合余弦相似度"""
+    import asyncio
+
     model = _get_dense()
-    # 同步调用：sentence-transformers encode 很快（<1s），
-    # 用 asyncio.to_thread 会丢失 SQLAlchemy greenlet 上下文导致 MissingGreenlet
-    embeddings = model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+    embeddings = await asyncio.to_thread(
+        model.encode,
+        texts,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+    )
     return [e.tolist() for e in embeddings]
 
 
@@ -53,10 +58,12 @@ async def rerank(
     if not documents:
         return []
 
+    import asyncio
+
     reranker = _get_reranker()
     pairs = [[query, doc] for doc in documents]
-    # 同步调用：避免 asyncio.to_thread 丢失 SQLAlchemy greenlet 上下文
-    scores = reranker.predict(pairs)
+    # 扔进线程池——纯 CPU 计算
+    scores = await asyncio.to_thread(reranker.predict, pairs)
 
     # 按分数降序排列
     ranked = sorted(

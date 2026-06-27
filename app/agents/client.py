@@ -11,6 +11,14 @@ import httpx
 from app.config import settings
 
 TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+_client: httpx.AsyncClient | None = None
+
+
+def _get_client() -> httpx.AsyncClient:
+    global _client
+    if _client is None or _client.is_closed:
+        _client = httpx.AsyncClient(timeout=TIMEOUT)
+    return _client
 
 
 async def chat_completion(
@@ -46,10 +54,10 @@ async def chat_completion(
     last_err = None
     for attempt in range(retry + 1):
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-                resp = await client.post(url, json=payload, headers=headers)
-                resp.raise_for_status()
-                return resp.json()
+            client = _get_client()
+            resp = await client.post(url, json=payload, headers=headers)
+            resp.raise_for_status()
+            return resp.json()
         except Exception as e:
             last_err = e
             if attempt < retry:

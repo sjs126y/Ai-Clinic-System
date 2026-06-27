@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import asyncio
-import logging
-
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -13,7 +10,7 @@ from app.database import get_db, async_session as a_sess
 from app.models.user import User, UserRole
 from app.models.doctor import Doctor
 from app.models.appointment import Appointment, AppointmentStatus
-from app.models.prescription import Prescription, PrescriptionItem, ReviewOutcome
+from app.models.prescription import Prescription, PrescriptionItem
 from app.schemas.appointment import AppointmentDetailOut
 from app.schemas.prescription import (
     CreatePrescriptionRequest,
@@ -21,10 +18,6 @@ from app.schemas.prescription import (
 )
 
 router = APIRouter(prefix="/api/doctor", tags=["医生端"])
-
-_pending_tasks: list = []
-_log = logging.getLogger(__name__)
-
 
 # ─── 看诊 ───
 
@@ -140,8 +133,10 @@ async def create_prescription(
     )
     full_prescription = result.unique().scalar_one()
 
-    # 用 BackgroundTasks 确保审核在事件循环内执行
-    asyncio.ensure_future(_run_ai_review_standalone(full_prescription.id))
+    # 丢到 Celery 异步队列（持久化+重试+监控）
+    from app.tasks.review_tasks import run_ai_review
+
+    run_ai_review.delay(full_prescription.id)
 
     return full_prescription
 
@@ -195,97 +190,6 @@ async def get_review_result(
     }
 
 
-# ─── AI 审核触发 ───
-
-
-async def _run_ai_review_standalone(prescription_id: int):
-    """独立 session 执行 AI 审核，避免 MissingGreenlet"""
-    print(f"[REVIEW] Starting review for prescription {prescription_id}", flush=True)
-    from app.agents.review import current_review_strategy
-    from app.rag.retriever import retrieve_by_drugs
-    from app.models.agent_score import AgentScore
-
-    async with a_sess() as db:
-        pres = (
-            (
-                await db.execute(
-                    select(Prescription)
-                    .options(joinedload(Prescription.items))
-                    .where(Prescription.id == prescription_id)
-                )
-            )
-            .unique()
-            .scalar_one_or_none()
-        )
-        if not pres:
-            return
-
-        patient = (
-            await db.execute(select(User).where(User.id == pres.patient_id))
-        ).scalar_one_or_none()
-        patient_info = patient.profile_json or {} if patient else {}
-
-        # RAG 检索
-        drug_names = [i.drug_name for i in pres.items]
-        rag_context = await retrieve_by_drugs(db, drug_names, top_k=5)
-
-        # 执行审核
-        try:
-            result = await current_review_strategy(
-                prescription_items=[
-                    {
-                        "drug_name": i.drug_name,
-                        "dosage": i.dosage,
-                        "frequency": i.frequency,
-                        "duration": i.duration,
-                    }
-                    for i in pres.items
-                ],
-                patient_info=patient_info,
-                rag_context=rag_context,
-            )
-        except Exception as exc:
-            _log.exception(
-                "AI review failed for prescription %d: %s", prescription_id, exc
-            )
-            pres.review_outcome = None
-            pres.review_detail = {
-                "error": f"AI review failed: {exc}",
-                "status": "pending_review",
-            }
-            await db.commit()
-            return
-
-        pres.review_outcome = ReviewOutcome(result["outcome"])
-        pres.review_score = float(result["safety_score"])
-        pres.review_detail = result
-
-        appt = (
-            await db.execute(
-                select(Appointment).where(Appointment.id == pres.appointment_id)
-            )
-        ).scalar_one_or_none()
-        if appt:
-            if result["outcome"] == "BLOCK":
-                appt.block_count += 1
-                appt.status = AppointmentStatus.IN_CONSULTATION
-            else:
-                appt.status = AppointmentStatus.DISPENSING
-
-        for score_data in result.get("agent_scores", []):
-            s = score_data["score"]
-            db.add(
-                AgentScore(
-                    prescription_id=pres.id,
-                    agent_role=score_data["agent_role"],
-                    hit_rate=float(s.get("hit_rate", 0)),
-                    miss_rate=float(s.get("miss_rate", 0)),
-                )
-            )
-
-        await db.commit()
-
-
 # ─── 处方重开 ───
 
 
@@ -319,7 +223,9 @@ async def reopen_prescription(
     pres.review_score = None
     pres.review_detail = None
 
-    asyncio.create_task(_run_ai_review_standalone(prescription_id))
+    from app.tasks.review_tasks import run_ai_review
+
+    run_ai_review.delay(prescription_id)
 
     return {
         "id": pres.id,
@@ -334,7 +240,6 @@ async def reopen_prescription(
 @router.post("/appointments/{appointment_id}/dispense")
 async def dispense_appointment(
     appointment_id: int,
-    background_tasks: BackgroundTasks,
     user: User = Depends(require_role(UserRole.DOCTOR)),
     db: AsyncSession = Depends(get_db),
 ):
@@ -353,8 +258,9 @@ async def dispense_appointment(
     await db.commit()
 
     if appt.prescription:
-        background_tasks.add_task(
-            _generate_recovery,
+        from app.tasks.review_tasks import generate_recovery
+
+        generate_recovery.delay(
             appointment_id=appt.id,
             prescription_id=appt.prescription.id,
         )
