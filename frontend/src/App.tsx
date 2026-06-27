@@ -18,7 +18,7 @@ import AdminDepartments from "./pages/admin/Departments";
 import AdminDoctors from "./pages/admin/Doctors";
 import AdminEscalations from "./pages/admin/Escalations";
 import AdminRag from "./pages/admin/RagManagement";
-import AdminMedicines from "./pages/admin/Medicines";
+import AdminOrderItems from "./pages/admin/OrderItems";
 import NotFound from "./pages/NotFound";
 import ErrorBoundary from "./components/ErrorBoundary";
 
@@ -54,7 +54,7 @@ function AppRoutes() {
         <Route path="/admin/doctors" element={<ProtectedRoute role="admin"><AdminDoctors /></ProtectedRoute>} />
         <Route path="/admin/escalations" element={<ProtectedRoute role="admin"><AdminEscalations /></ProtectedRoute>} />
         <Route path="/admin/rag" element={<ProtectedRoute role="admin"><AdminRag /></ProtectedRoute>} />
-        <Route path="/admin/medicines" element={<ProtectedRoute role="admin"><AdminMedicines /></ProtectedRoute>} />
+        <Route path="/admin/medicines" element={<ProtectedRoute role="admin"><AdminOrderItems /></ProtectedRoute>} />
         <Route path="/*" element={<NotFound />} />
       </Route>
     </Routes>
