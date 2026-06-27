@@ -19,6 +19,8 @@ export default function Dashboard() {
   const [appts, setAppts] = useState<Appt[]>([]);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
+  const [filter, setFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
   const load = () => {
     setLoading(true);
@@ -54,20 +56,49 @@ export default function Dashboard() {
         </Link>
       </div>
 
+      {/* Search & Filter */}
+      <div className="flex gap-3 mb-4">
+        <input
+          className="flex-1 border border-gray-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+          placeholder="搜索患者姓名..."
+          value={filter}
+          onChange={e => setFilter(e.target.value)}
+        />
+        <select
+          className="border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+          value={statusFilter}
+          onChange={e => setStatusFilter(e.target.value)}
+        >
+          <option value="">全部状态</option>
+          <option value="CONFIRMED">已预约</option>
+          <option value="IN_CONSULTATION">就诊中</option>
+          <option value="PRESCRIPTION_REVIEW">AI审核中</option>
+          <option value="DISPENSING">开药中</option>
+          <option value="DISPENSED">已取药</option>
+          <option value="RECOVERY">康复指导</option>
+        </select>
+      </div>
+
       {msg && (
         <div className={`px-4 py-3 rounded-xl text-sm mb-4 ${msg.includes("失败") ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}>
           {msg}
         </div>
       )}
 
-      {loading ? <Loading /> : appts.length === 0 ? (
+      {loading ? <Loading /> : (() => {
+        const filtered = appts.filter(a => {
+          if (filter && !(a.patient?.name || "").includes(filter)) return false;
+          if (statusFilter && a.status !== statusFilter) return false;
+          return true;
+        });
+        if (filtered.length === 0) return (
         <div className="text-center py-20">
           <p className="text-4xl mb-3">📋</p>
           <p className="text-gray-400">暂无患者预约</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {appts.map(a => (
+          {filtered.map(a => (
             <div key={a.id} className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm hover:shadow-md transition-shadow">
               {/* Top row: patient info + actions */}
               <div className="flex items-start justify-between">
@@ -160,7 +191,7 @@ export default function Dashboard() {
             </div>
           ))}
         </div>
-      )}
+      )})()}
     </div>
   );
 }

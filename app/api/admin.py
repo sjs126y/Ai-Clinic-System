@@ -145,6 +145,59 @@ async def add_doctor(
     return doctor
 
 
+# ─── 医生编辑/删除 ───
+
+
+@router.put("/doctors/{doctor_id}")
+async def update_doctor(
+    doctor_id: int,
+    title: str | None = None,
+    specialty: str | None = None,
+    department_id: int | None = None,
+    tags: str | None = None,
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Doctor).options(joinedload(Doctor.user)).where(Doctor.id == doctor_id)
+    )
+    doctor = result.scalar_one_or_none()
+    if not doctor:
+        raise HTTPException(status_code=404, detail="医生不存在")
+    if title is not None:
+        doctor.title = title
+    if specialty is not None:
+        doctor.specialty = specialty
+    if department_id is not None:
+        doctor.department_id = department_id
+    if tags is not None:
+        import json
+
+        doctor.tags = json.loads(tags) if tags else []
+    await db.commit()
+    await db.refresh(doctor)
+    return doctor
+
+
+@router.delete("/doctors/{doctor_id}")
+async def delete_doctor(
+    doctor_id: int,
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(Doctor).where(Doctor.id == doctor_id))
+    doctor = result.scalar_one_or_none()
+    if not doctor:
+        raise HTTPException(status_code=404, detail="医生不存在")
+    user_result = await db.execute(select(User).where(User.id == doctor.user_id))
+    associated_user = user_result.scalar_one_or_none()
+    await db.delete(doctor)
+    if associated_user:
+        await db.delete(associated_user)
+    await db.commit()
+    return {"status": "ok"}
+
+
 # ─── 排班管理 ───
 
 
@@ -154,6 +207,21 @@ async def create_schedule(
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
+    import datetime as _dt
+
+    # 不允许创建过去日期的排班
+    if req.date < _dt.date.today():
+        raise HTTPException(status_code=400, detail="不能为过去日期创建排班")
+    # 不允许重复（同医生 + 同日期 + 同时段）
+    existing = await db.execute(
+        select(Schedule).where(
+            Schedule.doctor_id == req.doctor_id,
+            Schedule.date == req.date,
+            Schedule.period == req.period.upper(),
+        ).limit(1)
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="该医生同时段已有排班")
     sched = Schedule(
         doctor_id=req.doctor_id,
         date=req.date,
@@ -165,6 +233,128 @@ async def create_schedule(
     await db.commit()
     await db.refresh(sched)
     return sched
+
+
+# ─── 药品管理 ───
+
+
+@router.get("/medicines")
+async def list_all_medicines(
+    search: str = "",
+    category: str = "",
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """管理员查看所有药品（含 ID，支持搜索/分类筛选）"""
+    from app.models.medicine import Medicine
+
+    stmt = select(Medicine).order_by(Medicine.name)
+    if search:
+        stmt = stmt.where(Medicine.name.ilike(f"%{search}%"))
+    if category:
+        stmt = stmt.where(Medicine.category == category)
+    # 不限制数量，管理员需要完整列表
+    result = await db.execute(stmt)
+    return result.scalars().all()
+
+
+@router.post("/medicines", status_code=201)
+async def add_medicine(
+    name: str,
+    category: str,
+    common_dosage: str = "",
+    common_frequency: str = "",
+    description: str = "",
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """管理员添加药品"""
+    from app.models.medicine import Medicine
+
+    existing = await db.execute(select(Medicine).where(Medicine.name == name))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="药品已存在")
+    med = Medicine(
+        name=name,
+        category=category,
+        common_dosage=common_dosage,
+        common_frequency=common_frequency,
+        description=description,
+    )
+    db.add(med)
+    await db.commit()
+    await db.refresh(med)
+    # 刷新 Redis 缓存
+    from app.main import redis as _redis
+
+    if _redis:
+        from app.cache import load_medicines_cache
+
+        await load_medicines_cache(_redis)
+    return med
+
+
+@router.put("/medicines/{medicine_id}")
+async def update_medicine(
+    medicine_id: int,
+    name: str | None = None,
+    category: str | None = None,
+    common_dosage: str | None = None,
+    common_frequency: str | None = None,
+    description: str | None = None,
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """管理员编辑药品"""
+    from app.models.medicine import Medicine
+
+    result = await db.execute(select(Medicine).where(Medicine.id == medicine_id))
+    med = result.scalar_one_or_none()
+    if not med:
+        raise HTTPException(status_code=404, detail="药品不存在")
+    if name is not None:
+        med.name = name
+    if category is not None:
+        med.category = category
+    if common_dosage is not None:
+        med.common_dosage = common_dosage
+    if common_frequency is not None:
+        med.common_frequency = common_frequency
+    if description is not None:
+        med.description = description
+    await db.commit()
+    await db.refresh(med)
+    from app.main import redis as _redis
+
+    if _redis:
+        from app.cache import load_medicines_cache
+
+        await load_medicines_cache(_redis)
+    return med
+
+
+@router.delete("/medicines/{medicine_id}")
+async def delete_medicine(
+    medicine_id: int,
+    user: User = Depends(require_role(UserRole.ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """管理员删除药品"""
+    from app.models.medicine import Medicine
+
+    result = await db.execute(select(Medicine).where(Medicine.id == medicine_id))
+    med = result.scalar_one_or_none()
+    if not med:
+        raise HTTPException(status_code=404, detail="药品不存在")
+    await db.delete(med)
+    await db.commit()
+    from app.main import redis as _redis
+
+    if _redis:
+        from app.cache import load_medicines_cache
+
+        await load_medicines_cache(_redis)
+    return {"status": "ok"}
 
 
 # ─── 处方升级处理 ───

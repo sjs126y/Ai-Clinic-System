@@ -17,6 +17,9 @@ import AdminDepartments from "./pages/admin/Departments";
 import AdminDoctors from "./pages/admin/Doctors";
 import AdminEscalations from "./pages/admin/Escalations";
 import AdminRag from "./pages/admin/RagManagement";
+import AdminMedicines from "./pages/admin/Medicines";
+import NotFound from "./pages/NotFound";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 function ProtectedRoute({ role, children }: { role?: string; children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -29,6 +32,7 @@ function ProtectedRoute({ role, children }: { role?: string; children: React.Rea
 function AppRoutes() {
   const { user, loading } = useAuth();
   return (
+    <ErrorBoundary>
     <Routes>
       <Route path="/login" element={!loading && user ? <Navigate to="/" /> : <Login />} />
       <Route element={<Layout />}>
@@ -47,9 +51,11 @@ function AppRoutes() {
         <Route path="/admin/doctors" element={<ProtectedRoute role="admin"><AdminDoctors /></ProtectedRoute>} />
         <Route path="/admin/escalations" element={<ProtectedRoute role="admin"><AdminEscalations /></ProtectedRoute>} />
         <Route path="/admin/rag" element={<ProtectedRoute role="admin"><AdminRag /></ProtectedRoute>} />
-        <Route path="*" element={<Navigate to={user?.role === "patient" ? "/patient/departments" : user?.role === "doctor" ? "/doctor/dashboard" : "/admin/dashboard"} />} />
+        <Route path="/admin/medicines" element={<ProtectedRoute role="admin"><AdminMedicines /></ProtectedRoute>} />
+        <Route path="/*" element={<NotFound />} />
       </Route>
     </Routes>
+    </ErrorBoundary>
   );
 }
 

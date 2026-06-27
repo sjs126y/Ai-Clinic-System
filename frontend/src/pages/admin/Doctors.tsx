@@ -4,7 +4,7 @@ import { adminApi } from "../../api/admin";
 
 interface Dept { id: number; name: string; }
 interface Doctor {
-  id: number; title: string; specialty?: string;
+  id: number; title: string; specialty?: string; tags?: string[];
   user: { name: string; email: string; gender?: string };
   department_id: number; department?: { name: string };
 }
@@ -18,6 +18,7 @@ export default function Doctors() {
   const [scheduleDocId, setScheduleDocId] = useState(0);
   const [scheduleDocName, setScheduleDocName] = useState("");
   const [msg, setMsg] = useState("");
+  const [editingDoc, setEditingDoc] = useState<Doctor | null>(null);
 
   // Doctor form
   const [form, setForm] = useState({
@@ -40,13 +41,47 @@ export default function Doctors() {
   const addDoctor = async () => {
     if (!form.email || !form.name || !form.department_id || !form.title) return;
     try {
-      await adminApi.createDoctor(form);
-      setMsg("医生已添加，默认密码 123456");
+      if (editingDoc) {
+        await adminApi.updateDoctor(editingDoc.id, {
+          title: form.title,
+          specialty: form.specialty,
+          department_id: form.department_id,
+        });
+        setMsg("医生信息已更新");
+      } else {
+        await adminApi.createDoctor(form);
+        setMsg("医生已添加，默认密码 123456");
+      }
       setShowForm(false);
+      setEditingDoc(null);
       setForm({ email: "", name: "", department_id: 0, title: "", specialty: "" });
       load();
     } catch (e: any) {
-      setMsg(e?.response?.data?.detail || "添加失败");
+      setMsg(e?.response?.data?.detail || "操作失败");
+    }
+  };
+
+  const startEdit = (d: Doctor) => {
+    setEditingDoc(d);
+    setForm({
+      email: d.user.email,
+      name: d.user.name,
+      department_id: d.department_id,
+      title: d.title,
+      specialty: d.specialty || "",
+    });
+    setShowForm(true);
+    setShowSchedule(false);
+  };
+
+  const deleteDoctor = async (d: Doctor) => {
+    if (!window.confirm(`确定删除医生「${d.user.name}」？此操作不可撤销。`)) return;
+    try {
+      await adminApi.deleteDoctor(d.id);
+      setMsg(`已删除 ${d.user.name}`);
+      load();
+    } catch (e: any) {
+      setMsg(e?.response?.data?.detail || "删除失败");
     }
   };
 
@@ -90,13 +125,13 @@ export default function Doctors() {
       </div>
 
       {msg && (
-        <div className="bg-green-50 text-green-700 px-4 py-3 rounded-xl text-sm mb-4">{msg}</div>
+        <div className={`px-4 py-3 rounded-xl text-sm mb-4 ${msg.includes("失败") ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}>{msg}</div>
       )}
 
       {/* Add Doctor Form */}
       {showForm && (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-5 mb-4 space-y-3">
-          <h3 className="font-semibold text-gray-700">新增医生</h3>
+          <h3 className="font-semibold text-gray-700">{editingDoc ? `编辑 ${editingDoc.user.name}` : "新增医生"}</h3>
           <div className="grid grid-cols-2 gap-3">
             <input className="border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200" placeholder="姓名" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
             <input className="border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200" placeholder="邮箱" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
@@ -159,12 +194,11 @@ export default function Doctors() {
                   {d.specialty && <p className="text-xs text-gray-400 mt-0.5 line-clamp-1">{d.specialty}</p>}
                 </div>
               </div>
-              <button
-                onClick={() => openSchedule(d)}
-                className="text-blue-500 hover:bg-blue-50 px-3 py-1.5 rounded-lg text-sm transition-colors flex-shrink-0 ml-3"
-              >
-                排班
-              </button>
+              <div className="flex gap-1 flex-shrink-0 ml-3">
+                <button onClick={() => openSchedule(d)} className="text-blue-500 hover:bg-blue-50 px-2 py-1.5 rounded-lg text-xs transition-colors">排班</button>
+                <button onClick={() => startEdit(d)} className="text-gray-400 hover:text-gray-600 hover:bg-gray-50 px-2 py-1.5 rounded-lg text-xs transition-colors">编辑</button>
+                <button onClick={() => deleteDoctor(d)} className="text-red-400 hover:text-red-600 hover:bg-red-50 px-2 py-1.5 rounded-lg text-xs transition-colors">删除</button>
+              </div>
             </div>
           ))}
         </div>

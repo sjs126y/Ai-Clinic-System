@@ -366,22 +366,37 @@ async def test_admin_create_doctor_201(client):
 
 @pytest.mark.asyncio
 async def test_admin_create_schedule_201(client):
-    """修复后 date 接受 date 类型"""
+    """添加排班 + 重复校验 409"""
     import datetime
 
     token = await _get_admin_token(client)
     doc_id = (await client.get("/api/patient/doctors")).json()[0]["id"]
+    # 使用随机远期日期避免与 seed/历史数据冲突
+    offset = 60 + hash(str(datetime.datetime.now())) % 300
+    date_str = str(datetime.date.today() + datetime.timedelta(days=offset))
     resp = await client.post(
         "/api/admin/schedules",
         json={
             "doctor_id": doc_id,
-            "date": str(datetime.date.today() + datetime.timedelta(days=30)),
+            "date": date_str,
             "period": "AM",
             "max_patients": 10,
         },
         headers=_auth(token),
     )
     assert resp.status_code == 201
+    # 重复创建应 409
+    resp2 = await client.post(
+        "/api/admin/schedules",
+        json={
+            "doctor_id": doc_id,
+            "date": date_str,
+            "period": "AM",
+            "max_patients": 10,
+        },
+        headers=_auth(token),
+    )
+    assert resp2.status_code == 409
 
 
 # ═══════════════════════ 7. Agent ═══════════════════════
