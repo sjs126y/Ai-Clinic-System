@@ -65,6 +65,8 @@ async def create_department(
     db.add(dept)
     await db.commit()
     await db.refresh(dept)
+    from app.entity_cache import refresh_departments
+    await refresh_departments()
     return dept
 
 
@@ -84,6 +86,8 @@ async def update_department(
     if req.description is not None:
         dept.description = req.description
     await db.commit()
+    from app.entity_cache import refresh_departments
+    await refresh_departments()
     return dept
 
 
@@ -107,6 +111,8 @@ async def delete_department(
         raise HTTPException(status_code=409, detail="科室下有医生，无法删除")
     await db.delete(dept)
     await db.commit()
+    from app.entity_cache import refresh_departments
+    await refresh_departments()
     return {"status": "ok"}
 
 
@@ -142,6 +148,8 @@ async def add_doctor(
 
     # eager load user 关系以便序列化返回
     await db.refresh(doctor, attribute_names=["user"])
+    from app.entity_cache import refresh_doctors
+    await refresh_doctors()
     return doctor
 
 
@@ -176,6 +184,8 @@ async def update_doctor(
         doctor.tags = json.loads(tags) if tags else []
     await db.commit()
     await db.refresh(doctor)
+    from app.entity_cache import refresh_doctors
+    await refresh_doctors()
     return doctor
 
 
@@ -209,6 +219,8 @@ async def delete_doctor(
     if associated_user:
         await db.delete(associated_user)
     await db.commit()
+    from app.entity_cache import refresh_doctors
+    await refresh_doctors()
     return {"status": "ok"}
 
 

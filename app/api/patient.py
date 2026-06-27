@@ -11,7 +11,6 @@ from app.database import get_db, async_session
 from app.auth import get_current_user
 from app.models.user import User, UserRole
 from app.models.doctor import Doctor
-from app.models.department import Department
 from app.models.schedule import Schedule
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.review import Review
@@ -37,8 +36,10 @@ router = APIRouter(prefix="/api/patient", tags=["患者端"])
 
 @router.get("/departments", response_model=list[DepartmentOut])
 async def list_departments(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Department).order_by(Department.name))
-    return result.scalars().all()
+    from app.entity_cache import get_departments as cached_depts
+
+    data = await cached_depts()
+    return [DepartmentOut(**d) for d in data]
 
 
 # ─── 医生 ───
@@ -51,40 +52,21 @@ async def list_doctors(
     gender: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    """患者端查医生，不暴露 rating_avg"""
-    stmt = select(Doctor).options(
-        joinedload(Doctor.user), joinedload(Doctor.department)
-    )
+    """患者端查医生，缓存全量 + 内存过滤"""
+    from app.entity_cache import get_doctors_patient_view
 
-    if department_id:
-        stmt = stmt.where(Doctor.department_id == department_id)
-    if date:
-        stmt = (
-            stmt.join(Schedule, Schedule.doctor_id == Doctor.id)
-            .where(Schedule.date == date)
-            .distinct()
-        )
-
-    result = await db.execute(stmt)
-    doctors = result.scalars().all()
-
-    if gender:
-        doctors = [d for d in doctors if d.user and d.user.gender == gender]
-
-    return doctors
+    data = await get_doctors_patient_view(department_id, date, gender)
+    return [DoctorPublic(**d) for d in data]
 
 
 @router.get("/doctors/{doctor_id}", response_model=DoctorPublic)
 async def get_doctor(doctor_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Doctor)
-        .options(joinedload(Doctor.user), joinedload(Doctor.department))
-        .where(Doctor.id == doctor_id)
-    )
-    doctor = result.scalar_one_or_none()
-    if not doctor:
+    from app.entity_cache import get_doctor_patient_view
+
+    data = await get_doctor_patient_view(doctor_id)
+    if not data:
         raise HTTPException(status_code=404, detail="医生不存在")
-    return doctor
+    return DoctorPublic(**data)
 
 
 # ─── 排班 ───
