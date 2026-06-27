@@ -206,7 +206,7 @@ async def test_06_triage_card_complete(page: Page):
         await clear.click()
         await page.wait_for_timeout(500)
 
-    # 更多轮次确保 AI 收集足够信息完成预问诊
+    # 更多轮次确保 AI 收集足够信息完成预问诊（12轮，flaky 时从这里调）
     conv = [
         "膝盖疼",
         "运动后加重",
@@ -215,7 +215,11 @@ async def test_06_triage_card_complete(page: Page):
         "没有",
         "没病史",
         "没吃药",
-        "好的可以预约",
+        "没有胸痛也没有发烧",
+        "好的",
+        "可以",
+        "确认预约",
+        "是的",
     ]
     card_seen = False
     for msg in conv:
