@@ -121,7 +121,7 @@ def generate_recovery(self, appointment_id: int, prescription_id: int):
     """异步生成 AI 康复指导（Celery 任务）"""
     from app.models.prescription import Prescription
     from app.models.user import User
-    from app.models.appointment import Appointment
+    from app.models.appointment import Appointment, AppointmentStatus
     from app.agents.recovery import generate_recovery_guidance
     from sqlalchemy import select
     from sqlalchemy.orm import joinedload
@@ -165,7 +165,7 @@ def generate_recovery(self, appointment_id: int, prescription_id: int):
                 )
             ).scalar_one_or_none()
             if appt:
-                appt.status = "RECOVERY"
+                appt.status = AppointmentStatus.RECOVERY
                 appt.triage_result = (appt.triage_result or {}) | {
                     "recovery_guidance": guidance
                 }

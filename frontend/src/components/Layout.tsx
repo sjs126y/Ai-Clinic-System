@@ -41,7 +41,7 @@ export default function Layout() {
                 key={l.to}
                 to={l.to}
                 className={`text-sm px-2 py-1 rounded ${
-                  loc.pathname === l.to
+                  loc.pathname.startsWith(l.to)
                     ? "bg-blue-50 text-blue-700"
                     : "text-gray-600 hover:text-gray-900"
                 }`}

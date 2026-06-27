@@ -112,13 +112,13 @@ export default function ReviewResult() {
                   <div className="flex justify-between">
                     <span className="text-gray-500">命中率</span>
                     <span className="font-mono font-medium">
-                      {s.score?.hit_rate != null ? `${(s.score.hit_rate * 100).toFixed(0)}%` : "—"}
+                      {s.hit_rate != null ? `${(s.hit_rate * 100).toFixed(0)}%` : "—"}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-500">遗漏率</span>
                     <span className="font-mono font-medium">
-                      {s.score?.miss_rate != null ? `${(s.score.miss_rate * 100).toFixed(0)}%` : "—"}
+                      {s.miss_rate != null ? `${(s.miss_rate * 100).toFixed(0)}%` : "—"}
                     </span>
                   </div>
                 </div>

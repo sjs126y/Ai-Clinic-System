@@ -14,6 +14,7 @@ export default function Triage() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [deptMap, setDeptMap] = useState<Record<string, number>>({});
+  const [deptReady, setDeptReady] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
@@ -24,11 +25,13 @@ export default function Triage() {
       const m: Record<string, number> = {};
       r.data.forEach((d: { id: number; name: string }) => { m[d.name] = d.id; });
       setDeptMap(m);
+      setDeptReady(true);
     });
   }, []);
 
-  // Load conversation history + card from Redis
+  // Load conversation history + card from Redis (after deptMap ready)
   useEffect(() => {
+    if (!deptReady) return;
     (async () => {
       try {
         const r = await patientApi.getTriageHistory();
@@ -54,9 +57,9 @@ export default function Triage() {
           });
         }
         if (history.length > 0) setMsgs(history);
-      } catch { /* no history */ }
+        } catch { /* no history */ }
     })();
-  }, [deptMap]);
+  }, [deptReady, deptMap]);
 
   const clearHistory = useCallback(async () => {
     setMsgs([]);

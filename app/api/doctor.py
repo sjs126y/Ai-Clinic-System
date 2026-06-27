@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.auth import require_role
-from app.database import get_db, async_session as a_sess
+from app.database import get_db
 from app.models.user import User, UserRole
 from app.models.doctor import Doctor
 from app.models.appointment import Appointment, AppointmentStatus
@@ -266,52 +266,6 @@ async def dispense_appointment(
         )
 
     return {"status": "ok", "message": "取药完成，康复指导生成中"}
-
-
-async def _generate_recovery(appointment_id: int, prescription_id: int):
-    from app.agents.recovery import generate_recovery_guidance
-
-    async with a_sess() as db:
-        pres = (
-            (
-                await db.execute(
-                    select(Prescription)
-                    .options(joinedload(Prescription.items))
-                    .where(Prescription.id == prescription_id)
-                )
-            )
-            .unique()
-            .scalar_one_or_none()
-        )
-        if not pres:
-            return
-
-        patient = (
-            await db.execute(select(User).where(User.id == pres.patient_id))
-        ).scalar_one_or_none()
-
-        guidance = await generate_recovery_guidance(
-            prescription_items=[
-                {
-                    "drug_name": i.drug_name,
-                    "dosage": i.dosage,
-                    "frequency": i.frequency,
-                    "duration": i.duration,
-                }
-                for i in pres.items
-            ],
-            patient_info=patient.profile_json if patient else {},
-        )
-
-        appt = (
-            await db.execute(
-                select(Appointment).where(Appointment.id == appointment_id)
-            )
-        ).scalar_one_or_none()
-        if appt:
-            appt.status = AppointmentStatus.RECOVERY
-            appt.triage_result = {"recovery_guidance": guidance}
-            await db.commit()
 
 
 # ─── 排班 ───

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import httpx
@@ -13,11 +14,13 @@ AGENT_PASSWORD = "agent123"
 API_BASE = f"http://localhost:{settings.app_port}"
 
 _token_cache: str | None = None
+_token_expiry: float = 0.0
 
 
 async def _get_agent_token() -> str:
-    global _token_cache
-    if _token_cache:
+    global _token_cache, _token_expiry
+    # 提前 5 分钟刷新，避免过期后静默失败
+    if _token_cache and time.time() < _token_expiry - 300:
         return _token_cache
     async with httpx.AsyncClient() as client:
         resp = await client.post(
@@ -27,6 +30,8 @@ async def _get_agent_token() -> str:
         resp.raise_for_status()
         data = resp.json()
         _token_cache = data["access_token"]
+        # JWT 默认 24h，保守设 23h 过期
+        _token_expiry = time.time() + 23 * 3600
         return _token_cache
 
 
@@ -82,7 +87,6 @@ async def list_doctors_tool(
     department_id: int | None = None,
     date: str | None = None,
     gender: str | None = None,
-    sort_by_score: bool = False,
 ) -> list[dict]:
     params: dict[str, Any] = {}
     if department_id:
@@ -92,11 +96,7 @@ async def list_doctors_tool(
     if gender:
         params["gender"] = gender
 
-    doctors = await _agent_get("/api/patient/doctors", params)
-
-    if sort_by_score:
-        doctors.sort(key=lambda d: d.get("rating_avg", 0), reverse=True)
-    return doctors
+    return await _agent_get("/api/patient/doctors", params)
 
 
 async def create_appointment_tool(
@@ -187,7 +187,7 @@ TOOL_SCHEMAS = {
         "type": "function",
         "function": {
             "name": "list_doctors_tool",
-            "description": "获取医生列表，可按科室、日期、性别筛选。AI 可指定 sort_by_score=true 按评分排序。",
+            "description": "获取医生列表，可按科室、日期、性别筛选。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -197,10 +197,6 @@ TOOL_SCHEMAS = {
                         "type": "string",
                         "enum": ["M", "F"],
                         "description": "性别筛选",
-                    },
-                    "sort_by_score": {
-                        "type": "boolean",
-                        "description": "是否按评分排序（仅AI可用）",
                     },
                 },
             },

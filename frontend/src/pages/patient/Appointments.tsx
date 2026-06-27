@@ -51,7 +51,7 @@ export default function Appointments() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      {msg && <div className="bg-green-50 text-green-700 px-4 py-3 rounded-xl text-sm">{msg}</div>}
+      {msg && <div className={`px-4 py-3 rounded-xl text-sm ${msg.includes("失败") || msg.includes("错误") ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}>{msg}</div>}
 
       {doctorId ? (
         <>
@@ -133,7 +133,11 @@ export default function Appointments() {
                   <button
                     onClick={async (e) => {
                       e.stopPropagation();
-                      try { await patientApi.cancelAppointment(a.id); patientApi.getMyAppointments().then(r => setMyAppts(r.data)); } catch { setMsg("取消失败"); }
+                      try {
+                        await patientApi.cancelAppointment(a.id);
+                        const r = await patientApi.getMyAppointments();
+                        setMyAppts(r.data);
+                      } catch { setMsg("取消失败"); }
                     }}
                     className="text-gray-400 hover:text-red-500 text-sm flex-shrink-0 ml-3 transition-colors"
                   >

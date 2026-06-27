@@ -318,17 +318,20 @@ async def create_review(
         comment=req.comment,
     )
     db.add(review)
-
-    result2 = await db.execute(select(Review).where(Review.doctor_id == req.doctor_id))
-    all_reviews = result2.scalars().all()
-    new_avg = round(sum(r.rating for r in all_reviews) / len(all_reviews), 2)
-    doc_result = await db.execute(select(Doctor).where(Doctor.id == req.doctor_id))
-    doctor = doc_result.scalar_one_or_none()
-    if doctor:
-        doctor.rating_avg = new_avg
-
     await db.commit()
     await db.refresh(review)
+
+    # 重新计算医生平均评分（含刚提交的评价）
+    result2 = await db.execute(select(Review).where(Review.doctor_id == req.doctor_id))
+    all_reviews = result2.scalars().all()
+    if all_reviews:
+        new_avg = round(sum(r.rating for r in all_reviews) / len(all_reviews), 2)
+        doc_result = await db.execute(select(Doctor).where(Doctor.id == req.doctor_id))
+        doctor = doc_result.scalar_one_or_none()
+        if doctor:
+            doctor.rating_avg = new_avg
+        await db.commit()
+
     return review
 
 

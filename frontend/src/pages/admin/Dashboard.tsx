@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { adminApi } from "../../api/admin";
 import Loading from "../../components/Loading";
 
@@ -43,9 +44,9 @@ export default function Dashboard() {
           { to: "/admin/escalations", icon: "🚨", label: "处方升级", desc: "处理 3 次以上 AI 驳回的处方" },
           { to: "/admin/rag", icon: "🧠", label: "知识库管理", desc: "查看入库状态、重新索引" },
         ].map(link => (
-          <a
+          <Link
             key={link.to}
-            href={`#${link.to}`}
+            to={link.to}
             className="flex items-center gap-4 p-4 bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md hover:border-blue-100 transition-all"
           >
             <span className="text-2xl">{link.icon}</span>
@@ -53,7 +54,7 @@ export default function Dashboard() {
               <p className="font-semibold text-gray-800">{link.label}</p>
               <p className="text-sm text-gray-400">{link.desc}</p>
             </div>
-          </a>
+          </Link>
         ))}
       </div>
     </div>

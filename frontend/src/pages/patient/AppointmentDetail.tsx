@@ -10,8 +10,9 @@ interface DoctorInfo {
   department?: { name: string };
 }
 interface PrescriptionInfo {
-  id: number; diagnosis: string; medicines?: { name: string; dosage: string; frequency: string }[];
-  notes?: string; created_at: string;
+  id: number; review_outcome?: string; review_score?: number; review_detail?: any;
+  items?: { drug_name: string; dosage: string; frequency: string; duration?: string }[];
+  created_at: string;
 }
 interface ApptDetail {
   id: number; doctor_id: number; department_id: number;
@@ -22,6 +23,8 @@ interface ApptDetail {
 }
 
 const STATUS_FLOW = [
+  { key: "PENDING", label: "待预约", desc: "等待选择医生时段" },
+  { key: "TRIAGE", label: "AI预问诊", desc: "AI 正在采集症状信息" },
   { key: "CONFIRMED", label: "已预约", desc: "预约确认，等待就诊" },
   { key: "IN_CONSULTATION", label: "就诊中", desc: "医生正在看诊" },
   { key: "PRESCRIPTION_REVIEW", label: "AI 审核", desc: "处方正在 AI 审核中" },
@@ -150,21 +153,25 @@ export default function AppointmentDetail() {
       {d.prescription && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-5">
           <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide mb-3">处方信息</h3>
-          <p className="text-gray-700 font-medium mb-2">诊断：{d.prescription.diagnosis}</p>
-          {d.prescription.medicines && d.prescription.medicines.length > 0 && (
+          {d.prescription.review_detail?.diagnosis && (
+            <p className="text-gray-700 font-medium mb-2">诊断：{d.prescription.review_detail.diagnosis}</p>
+          )}
+          {d.prescription.items && d.prescription.items.length > 0 && (
             <div className="space-y-1.5">
-              {d.prescription.medicines.map((m, i) => (
+              {d.prescription.items.map((m, i) => (
                 <div key={i} className="text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
-                  <span className="font-medium">{m.name}</span>
+                  <span className="font-medium">{m.drug_name}</span>
                   <span className="mx-2 text-gray-300">|</span>
                   {m.dosage} · {m.frequency}
+                  {m.duration && <span className="ml-2 text-gray-400">({m.duration})</span>}
                 </div>
               ))}
             </div>
           )}
-          {d.prescription.notes && (
-            <p className="text-sm text-gray-500 mt-3 bg-yellow-50 rounded-lg px-3 py-2">
-              📝 {d.prescription.notes}
+          {d.prescription.review_outcome && (
+            <p className="text-sm text-gray-500 mt-3">
+              AI 审核：{d.prescription.review_outcome}
+              {d.prescription.review_score != null && ` (${d.prescription.review_score}/10)`}
             </p>
           )}
         </div>

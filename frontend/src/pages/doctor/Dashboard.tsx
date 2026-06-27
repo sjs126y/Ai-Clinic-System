@@ -24,7 +24,12 @@ export default function Dashboard() {
     setLoading(true);
     doctorApi.getAppointments().then(r => { setAppts(r.data); setLoading(false); });
   };
-  useEffect(load, []);
+  useEffect(() => {
+    load();
+    // 每 30 秒自动刷新，新患者预约后医生无需手动刷新
+    const timer = setInterval(load, 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const act = async (fn: () => Promise<any>, label: string) => {
     try { await fn(); setMsg(`操作成功：${label}`); load(); }
