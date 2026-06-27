@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -55,7 +57,7 @@ class VisitRecordOut(BaseModel):
     chief_complaint: str | None = None
     physical_exam: str | None = None
     notes: str | None = None
-    created_at: str | None = None
+    created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
