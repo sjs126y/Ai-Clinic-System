@@ -6,7 +6,7 @@ import Loading from "../../components/Loading";
 interface DoctorInfo {
   id: number; user_id: number; department_id: number;
   title: string; specialty?: string; tags?: string[];
-  user?: { name: string; gender?: string };
+  user?: { name: string; email: string; gender?: string; phone?: string };
 }
 
 export default function DoctorDetail() {
@@ -54,9 +54,11 @@ export default function DoctorDetail() {
           <div>
             <h2 className="text-2xl font-bold text-gray-800">{d.user?.name}</h2>
             <p className="text-blue-600 font-medium mt-0.5">{d.title}</p>
-            {d.user?.gender && (
-              <span className="text-xs text-gray-400">{d.user.gender === "M" ? "男" : "女"}</span>
-            )}
+            <div className="flex items-center gap-3 mt-1 text-xs text-gray-400">
+              {d.user?.gender && <span>{d.user.gender === "M" ? "男" : "女"}</span>}
+              {d.user?.email && <span>📧 {d.user.email}</span>}
+              {d.user?.phone && <span>📞 {d.user.phone}</span>}
+            </div>
           </div>
         </div>
 

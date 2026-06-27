@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { patientApi } from "../../api/patient";
 
-interface Doctor { id: number; title: string; specialty?: string; tags?: string[]; user: { name: string; gender: string }; department_id: number; }
+interface Doctor { id: number; title: string; specialty?: string; tags?: string[]; user: { name: string; email: string; gender: string; phone?: string }; department_id: number; }
 
 const TITLE_COLORS: Record<string, string> = {
   "主任医师": "bg-blue-100 text-blue-700",
@@ -66,6 +66,7 @@ export default function DoctorList() {
                     )}
                   </div>
                   <p className="text-sm text-gray-500 mt-1 truncate">{d.specialty}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{d.user.email}{d.user.phone ? ` · ${d.user.phone}` : ""}</p>
                   {d.tags && d.tags.length > 0 && (
                     <div className="flex gap-1 mt-1.5 flex-wrap">
                       {d.tags.map(t => <span key={t} className="text-xs bg-gray-50 text-gray-500 px-2 py-0.5 rounded-full border border-gray-100">{t}</span>)}
