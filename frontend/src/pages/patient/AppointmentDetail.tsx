@@ -67,6 +67,14 @@ export default function AppointmentDetail() {
     } catch { setError("取消失败"); }
   };
 
+  const pickup = async () => {
+    if (!detail) return;
+    try {
+      await patientApi.pickupAppointment(detail.id);
+      setDetail({ ...detail, status: "DISPENSED" });
+    } catch { setError("取药确认失败"); }
+  };
+
   if (loading) return <Loading />;
   if (error || !detail) {
     return (
@@ -228,6 +236,14 @@ export default function AppointmentDetail() {
 
       {/* Actions */}
       <div className="flex gap-3">
+        {d.status === "DISPENSING" && (
+          <button
+            onClick={pickup}
+            className="flex-1 bg-green-600 text-white py-4 rounded-xl text-sm font-medium hover:bg-green-700 transition-colors shadow-sm"
+          >
+            ✅ 确认已取药
+          </button>
+        )}
         {d.status === "CONFIRMED" && (
           <button
             onClick={cancel}

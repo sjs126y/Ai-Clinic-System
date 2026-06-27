@@ -258,6 +258,43 @@ async def cancel_appointment(
     return {"status": "ok", "message": "预约已取消"}
 
 
+@router.post("/appointments/{appointment_id}/pickup")
+async def pickup_appointment(
+    appointment_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """患者确认取药（DISPENSING → DISPENSED → 触发康复指导）"""
+    result = await db.execute(
+        select(Appointment)
+        .options(joinedload(Appointment.prescription).joinedload(Prescription.items))
+        .where(Appointment.id == appointment_id)
+    )
+    appt = result.scalar_one_or_none()
+    if not appt:
+        raise HTTPException(status_code=404, detail="预约不存在")
+    if appt.patient_id != user.id:
+        raise HTTPException(status_code=403, detail="无权操作")
+    if appt.status != AppointmentStatus.DISPENSING:
+        raise HTTPException(
+            status_code=400, detail="当前状态不可取药，请等待 AI 审核完成"
+        )
+
+    appt.status = AppointmentStatus.DISPENSED
+    await db.commit()
+
+    # 触发 AI 康复指导
+    if appt.prescription:
+        from app.tasks.review_tasks import generate_recovery
+
+        generate_recovery.delay(
+            appointment_id=appt.id,
+            prescription_id=appt.prescription.id,
+        )
+
+    return {"status": "ok", "message": "取药确认完成，AI 康复指导生成中"}
+
+
 @router.get("/appointments", response_model=list[AppointmentOut])
 async def list_my_appointments(
     user: User = Depends(get_current_user),
