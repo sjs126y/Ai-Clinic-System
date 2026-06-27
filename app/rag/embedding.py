@@ -18,10 +18,18 @@ DENSE_MODEL_PATH = "./models/bge-m3"
 RERANKER_MODEL_PATH = "./models/bge-reranker-v2-m3"
 
 
-def _get_dense() -> SentenceTransformer:
-    global _dense_model
-    if _dense_model is None:
-        _dense_model = SentenceTransformer(DENSE_MODEL_PATH, local_files_only=True)
+_dense_load_failed = False
+
+
+def _get_dense() -> SentenceTransformer | None:
+    global _dense_model, _dense_load_failed
+    if _dense_model is None and not _dense_load_failed:
+        try:
+            _dense_model = SentenceTransformer(DENSE_MODEL_PATH, local_files_only=True)
+        except Exception:
+            _dense_load_failed = True
+            import logging
+            logging.getLogger(__name__).warning("BGE-M3 model not available, RAG disabled")
     return _dense_model
 
 
@@ -37,6 +45,8 @@ async def encode_dense(texts: list[str]) -> list[list[float]]:
     import asyncio
 
     model = _get_dense()
+    if model is None:
+        raise RuntimeError("BGE-M3 model not available")
     embeddings = await asyncio.to_thread(
         model.encode,
         texts,

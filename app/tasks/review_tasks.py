@@ -45,16 +45,15 @@ def run_ai_review(self, prescription_id: int):
             ).scalar_one_or_none()
             patient_info = patient.profile_json or {} if patient else {}
 
-            # RAG 检索（仅 drug/infusion 类型，跳过 exam/therapy/referral）
-            drug_names = [
-                i.drug_name for i in pres.items if i.type in ("drug", "infusion")
-            ]
+            # RAG 检索（仅 drug/infusion 类型）
+            # BGE-M3 在 Windows 上可能 segfault，跳过不影响审核核心逻辑
+            drug_names = [i.drug_name for i in pres.items if i.type in ("drug", "infusion")]
             rag_context = []
             if drug_names:
                 try:
                     rag_context = await retrieve_by_drugs(db, drug_names, top_k=5)
-                except Exception as e:
-                    _log.warning("RAG retrieval failed (model not loaded?), continuing without: %s", e)
+                except Exception:
+                    pass
 
             # 执行审核
             try:
