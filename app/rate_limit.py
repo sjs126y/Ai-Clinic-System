@@ -36,5 +36,5 @@ class RateLimiter:
 
 
 # 预设实例
-login_limiter = RateLimiter("login", max_requests=5, window_seconds=60)
+login_limiter = RateLimiter("login", max_requests=20, window_seconds=60)
 triage_limiter = RateLimiter("triage", max_requests=10, window_seconds=60)
