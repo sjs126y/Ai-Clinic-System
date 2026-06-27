@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -156,10 +155,9 @@ async def create_prescription(
     )
     full_prescription = result.unique().scalar_one()
 
-    # 后台异步执行 AI 审核（不阻塞医生操作）
-    from app.tasks.review_tasks import _run_review_async
+    from app.tasks.review_tasks import run_ai_review
 
-    asyncio.create_task(_run_review_async(full_prescription.id))
+    run_ai_review.delay(full_prescription.id)
 
     return full_prescription
 
@@ -246,9 +244,9 @@ async def reopen_prescription(
     pres.review_score = None
     pres.review_detail = None
 
-    from app.tasks.review_tasks import _run_review_async
+    from app.tasks.review_tasks import run_ai_review
 
-    asyncio.create_task(_run_review_async(prescription_id))
+    run_ai_review.delay(prescription_id)
 
     return {
         "id": pres.id,
