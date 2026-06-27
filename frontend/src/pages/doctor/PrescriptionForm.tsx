@@ -102,7 +102,7 @@ function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
   };
 
   const t = ITEM_TYPES[item.type] || ITEM_TYPES.drug;
-  const isDrugLike = item.type === "drug" || item.type === "infusion";
+  const categoryMap: Record<string, string> = { drug: "", infusion: "", exam: "检查项目", therapy: "治疗项目", referral: "转诊科室" };
 
   return (
     <div className={`rounded-2xl border p-4 shadow-sm ${t.color}`}>
@@ -127,45 +127,40 @@ function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
         </div>
       </div>
 
-      {/* Name field — drug search for drug/infusion, plain input for others */}
-      {isDrugLike ? (
-        <div ref={containerRef} className="relative mb-3">
-          <input
-            className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
-            placeholder={item.type === "drug" ? "搜索药品名..." : "搜索药品/液体名..."}
-            value={query}
-            onChange={e => { setQuery(e.target.value); onUpdate(index, "drug_name", e.target.value); doSearch(e.target.value); }}
-            onFocus={() => { if (results.length > 0) setOpen(true); }}
-            onKeyDown={handleKey}
-          />
-          {searching && query.trim() && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">搜索中...</span>}
-          {open && results.length > 0 && (
-            <div className="absolute z-10 top-full mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden max-h-64 overflow-y-auto">
-              {results.map((m, i) => (
-                <button key={m.id} type="button"
-                  className={`w-full text-left px-4 py-3 hover:bg-blue-50 transition-colors flex items-center gap-3 border-b border-gray-50 last:border-0 ${i === selected ? "bg-blue-50" : ""}`}
-                  onClick={() => selectDrug(m)} onMouseEnter={() => setSelected(i)}>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-800">{m.name}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">{m.description}</p>
-                  </div>
-                  <div className="text-right flex-shrink-0">
-                    <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded">{m.category}</span>
-                    <p className="text-xs text-gray-400 mt-1">{m.common_dosage} · {m.common_frequency}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
+      {/* Name — searchable for all types, filtered by category */}
+      <div ref={containerRef} className="relative mb-3">
         <input
-          className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white mb-3 focus:outline-none focus:ring-2 focus:ring-blue-200"
-          placeholder={item.type === "exam" ? "检查名称（如 血常规、胸部CT）" : item.type === "therapy" ? "治疗名称（如 中频脉冲理疗）" : "名称"}
-          value={item.drug_name}
-          onChange={e => onUpdate(index, "drug_name", e.target.value)}
+          className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
+          placeholder={item.type === "drug" ? "搜索药品名..." : item.type === "infusion" ? "搜索药品/液体名..." : item.type === "exam" ? "搜索检查项目..." : item.type === "therapy" ? "搜索治疗项目..." : "搜索转诊科室..."}
+          value={query}
+          onChange={e => { setQuery(e.target.value); onUpdate(index, "drug_name", e.target.value); doSearch(e.target.value); }}
+          onFocus={() => { if (results.length > 0) setOpen(true); }}
+          onKeyDown={handleKey}
         />
-      )}
+        {searching && query.trim() && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">搜索中...</span>}
+        {open && results.length > 0 && (
+          <div className="absolute z-10 top-full mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden max-h-64 overflow-y-auto">
+            {results.filter(m => {
+              const NON_DRUG = ["检查项目", "治疗项目", "转诊科室"];
+              if (item.type === "drug" || item.type === "infusion") return !NON_DRUG.includes(m.category);
+              return m.category === categoryMap[item.type];
+            }).map((m, i) => (
+              <button key={m.id} type="button"
+                className={`w-full text-left px-4 py-3 hover:bg-blue-50 transition-colors flex items-center gap-3 border-b border-gray-50 last:border-0 ${i === selected ? "bg-blue-50" : ""}`}
+                onClick={() => selectDrug(m)} onMouseEnter={() => setSelected(i)}>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-800">{m.name}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{m.description}</p>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded">{m.category}</span>
+                  {m.common_dosage !== "—" && <p className="text-xs text-gray-400 mt-1">{m.common_dosage} · {m.common_frequency}</p>}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Type-specific fields */}
       <div className={`grid gap-3 ${t.fields.length <= 2 ? "grid-cols-2" : "grid-cols-3"}`}>
