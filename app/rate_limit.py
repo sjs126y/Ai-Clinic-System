@@ -1,0 +1,35 @@
+"""Redis 限流 — FastAPI Dependency，零侵入接入"""
+
+from __future__ import annotations
+
+from fastapi import Request, HTTPException
+
+from app.main import redis
+
+
+class RateLimiter:
+    """可配置限流器工厂，避免 lambda 导致的 FastAPI 参数解析问题"""
+
+    def __init__(self, key_prefix: str = "rate", max_requests: int = 60, window_seconds: int = 60):
+        self.key_prefix = key_prefix
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+
+    async def __call__(self, request: Request) -> None:
+        if not redis:
+            return
+
+        client_ip = request.client.host if request.client else "unknown"
+        key = f"rate:{self.key_prefix}:{client_ip}"
+
+        current = await redis.incr(key)
+        if current == 1:
+            await redis.expire(key, self.window_seconds)
+
+        if current > self.max_requests:
+            raise HTTPException(status_code=429, detail="请求过于频繁，请稍后再试")
+
+
+# 预设实例
+login_limiter = RateLimiter("login", max_requests=5, window_seconds=60)
+triage_limiter = RateLimiter("triage", max_requests=10, window_seconds=60)

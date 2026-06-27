@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -25,6 +25,7 @@ from app.schemas.appointment import (
     ScheduleOut,
 )
 from app.schemas.review import CreateReviewRequest, ReviewOut
+from app.rate_limit import triage_limiter
 from app.agents.memory import MemoryProvider
 from app.agents.triage.adapter import TriageAdapter
 
@@ -111,18 +112,29 @@ async def list_schedules(
     stmt = stmt.order_by(Schedule.date, Schedule.period)
     result = await db.execute(stmt)
     schedules = result.scalars().all()
-    return [
-        ScheduleOut(
-            id=s.id,
-            doctor_id=s.doctor_id,
-            date=s.date,
-            period=s.period.value,
-            max_patients=s.max_patients,
-            booked_count=s.booked_count,
-            available=s.max_patients - s.booked_count,
+
+    from app.schedule_cache import get_available, set_available
+
+    out = []
+    for s in schedules:
+        cached = await get_available(s.doctor_id, s.date, s.period.value)
+        if cached is not None:
+            available = cached
+        else:
+            available = s.max_patients - s.booked_count
+            await set_available(s.doctor_id, s.date, s.period.value, available)
+        out.append(
+            ScheduleOut(
+                id=s.id,
+                doctor_id=s.doctor_id,
+                date=s.date,
+                period=s.period.value,
+                max_patients=s.max_patients,
+                booked_count=s.booked_count,
+                available=available,
+            )
         )
-        for s in schedules
-    ]
+    return out
 
 
 # ─── 预约 ───
@@ -187,6 +199,11 @@ async def create_appointment(
 
     schedule.booked_count += 1
 
+    # Redis 排班余量减 1
+    from app.schedule_cache import decr_available
+
+    await decr_available(req.doctor_id, req.scheduled_date, req.period)
+
     appointment = Appointment(
         patient_id=actual_patient_id,
         doctor_id=req.doctor_id,
@@ -243,6 +260,12 @@ async def cancel_appointment(
         schedule = sched_result.scalar_one_or_none()
         if schedule and schedule.booked_count > 0:
             schedule.booked_count -= 1
+
+    # Redis 排班余量释放 1 个名额
+    from app.schedule_cache import incr_available
+
+    if appt.scheduled_date and appt.period:
+        await incr_available(appt.doctor_id, appt.scheduled_date, appt.period)
 
     await db.commit()
     return {"status": "ok", "message": "预约已取消"}
@@ -381,7 +404,9 @@ async def clear_triage_history(
 @router.post("/triage/start")
 async def start_triage(
     message: str,
+    request: Request,
     user: User = Depends(get_current_user),
+    _rate: None = Depends(triage_limiter),
 ):
     """开始或继续 AI 预问诊"""
     if not _main.redis:

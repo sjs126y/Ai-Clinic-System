@@ -246,6 +246,12 @@ async def create_schedule(
     db.add(sched)
     await db.commit()
     await db.refresh(sched)
+    # 缓存排班余量
+    from app.schedule_cache import set_available
+
+    await set_available(
+        sched.doctor_id, sched.date, sched.period, sched.max_patients - sched.booked_count
+    )
     return sched
 
 
