@@ -36,11 +36,20 @@ async def cleanup():
         result = await db.execute(delete(VisitRecord))
         print(f"  Visit records: {result.rowcount} deleted")
 
-        # 4. 删除所有处方（级联删除 prescription_items）
+        # 4. 先删 prescription_items（FK → prescriptions）
+        from app.models.prescription import PrescriptionItem
+        result = await db.execute(delete(PrescriptionItem))
+        print(f"  Prescription items: {result.rowcount} deleted")
+
+        # 5. 删除所有处方 + agent_scores
+        from app.models.agent_score import AgentScore
+        result = await db.execute(delete(AgentScore))
+        print(f"  Agent scores: {result.rowcount} deleted")
+
         result = await db.execute(delete(Prescription))
         print(f"  Prescriptions: {result.rowcount} deleted")
 
-        # 5. 删除所有预约
+        # 6. 删除所有预约
         result = await db.execute(delete(Appointment))
         print(f"  Appointments: {result.rowcount} deleted")
 
