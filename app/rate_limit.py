@@ -19,7 +19,11 @@ class RateLimiter:
         if not redis:
             return
 
-        client_ip = request.client.host if request.client else "unknown"
+        # 优先读 X-Forwarded-For（反向代理后 client.host 永远是 127.0.0.1）
+        forwarded = request.headers.get("X-Forwarded-For")
+        client_ip = (forwarded.split(",")[0].strip() if forwarded else None) or (
+            request.client.host if request.client else "unknown"
+        )
         key = f"rate:{self.key_prefix}:{client_ip}"
 
         current = await redis.incr(key)
