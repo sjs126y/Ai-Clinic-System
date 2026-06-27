@@ -7,6 +7,7 @@ from app.models.prescription import Prescription, PrescriptionItem, ReviewOutcom
 from app.models.agent_score import AgentScore
 from app.models.review import Review
 from app.models.medicine import Medicine
+from app.models.visit_record import VisitRecord
 from app.rag.models import KnowledgeEmbedding
 from app.database import Base
 
@@ -24,5 +25,6 @@ __all__ = [
     "AgentScore",
     "Review",
     "Medicine",
+    "VisitRecord",
     "KnowledgeEmbedding",
 ]

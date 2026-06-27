@@ -45,9 +45,11 @@ def run_ai_review(self, prescription_id: int):
             ).scalar_one_or_none()
             patient_info = patient.profile_json or {} if patient else {}
 
-            # RAG 检索
-            drug_names = [i.drug_name for i in pres.items]
-            rag_context = await retrieve_by_drugs(db, drug_names, top_k=5)
+            # RAG 检索（仅 drug/infusion 类型，跳过 exam/therapy/referral）
+            drug_names = [
+                i.drug_name for i in pres.items if i.type in ("drug", "infusion")
+            ]
+            rag_context = await retrieve_by_drugs(db, drug_names, top_k=5) if drug_names else []
 
             # 执行审核
             try:

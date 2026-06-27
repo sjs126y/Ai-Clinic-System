@@ -55,6 +55,7 @@ class AppointmentDetailOut(AppointmentOut):
     patient: "UserOut | None" = None  # noqa: F821
     doctor: "DoctorOut | None" = None  # noqa: F821
     prescription: "PrescriptionOut | None" = None  # noqa: F821
+    visit_record: "VisitRecordOut | None" = None  # noqa: F821
 
 
 # ─── Admin 请求体 ───
@@ -109,7 +110,7 @@ class UpdateMedicineRequest(BaseModel):
 
 
 from app.schemas.auth import UserOut, DoctorOut, DoctorPublic  # noqa: E402
-from app.schemas.prescription import PrescriptionOut  # noqa: E402
+from app.schemas.prescription import PrescriptionOut, VisitRecordOut  # noqa: E402
 
 # 显式重建模型，确保前向引用（"DoctorPublic"）正确解析
 AppointmentOut.model_rebuild()

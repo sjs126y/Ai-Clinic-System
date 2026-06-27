@@ -12,6 +12,7 @@ from app.models.doctor import Doctor
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import Prescription, PrescriptionItem
 from app.schemas.appointment import AppointmentDetailOut
+from app.models.visit_record import VisitRecord
 from app.schemas.prescription import (
     CreatePrescriptionRequest,
     PrescriptionOut,
@@ -39,6 +40,7 @@ async def list_today_appointments(
             joinedload(Appointment.doctor).joinedload(Doctor.user),
             joinedload(Appointment.department),
             joinedload(Appointment.prescription).joinedload(Prescription.items),
+            joinedload(Appointment.visit_record),
         )
         .where(Appointment.doctor_id == doctor.id)
         .order_by(Appointment.scheduled_date, Appointment.period)
@@ -103,6 +105,19 @@ async def create_prescription(
             status_code=409, detail="该预约已有处方，如需重开请走重开流程"
         )
 
+    # 创建就诊记录
+    visit = VisitRecord(
+        appointment_id=appt.id,
+        doctor_id=user.id,
+        patient_id=appt.patient_id,
+        diagnosis=req.diagnosis,
+        chief_complaint=req.chief_complaint,
+        physical_exam=req.physical_exam,
+        notes=req.notes,
+    )
+    db.add(visit)
+    await db.flush()
+
     prescription = Prescription(
         appointment_id=appt.id,
         doctor_id=user.id,
@@ -119,6 +134,8 @@ async def create_prescription(
             dosage=item.dosage,
             frequency=item.frequency,
             duration=item.duration,
+            type=item.type,
+            extra=item.extra,
         )
         db.add(pi)
 

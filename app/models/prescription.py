@@ -58,6 +58,8 @@ class PrescriptionItem(Base):
         String(100), nullable=False
     )  # 如 "tid" / "每日三次"
     duration: Mapped[str | None] = mapped_column(String(100))  # 如 "7天"
+    type: Mapped[str] = mapped_column(String(20), default="drug", server_default="drug")
+    extra: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     prescription: Mapped["Prescription"] = relationship(
         "Prescription", back_populates="items"

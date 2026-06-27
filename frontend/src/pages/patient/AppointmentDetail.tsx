@@ -4,6 +4,14 @@ import { patientApi } from "../../api/patient";
 import { statusLabel, statusColor } from "../../components/StatusBadge";
 import Loading from "../../components/Loading";
 
+const ITEM_STYLE: Record<string, { icon: string; bg: string; border: string }> = {
+  drug: { icon: "💊", bg: "bg-blue-50", border: "border-blue-200" },
+  exam: { icon: "🔬", bg: "bg-purple-50", border: "border-purple-200" },
+  infusion: { icon: "💧", bg: "bg-cyan-50", border: "border-cyan-200" },
+  therapy: { icon: "🟡", bg: "bg-amber-50", border: "border-amber-200" },
+  referral: { icon: "🔴", bg: "bg-red-50", border: "border-red-200" },
+};
+
 interface DoctorInfo {
   id: number; title: string; specialty?: string;
   user?: { name: string; gender?: string };
@@ -11,8 +19,11 @@ interface DoctorInfo {
 }
 interface PrescriptionInfo {
   id: number; review_outcome?: string; review_score?: number; review_detail?: any;
-  items?: { drug_name: string; dosage: string; frequency: string; duration?: string }[];
+  items?: { drug_name: string; dosage: string; frequency: string; duration?: string; type: string; extra?: any }[];
   created_at: string;
+}
+interface VisitInfo {
+  id: number; diagnosis?: string; chief_complaint?: string; physical_exam?: string; notes?: string; created_at: string;
 }
 interface ApptDetail {
   id: number; doctor_id: number; department_id: number;
@@ -20,6 +31,7 @@ interface ApptDetail {
   block_count: number; created_at: string;
   doctor?: DoctorInfo; department?: { name: string };
   prescription?: PrescriptionInfo;
+  visit_record?: VisitInfo;
 }
 
 const STATUS_FLOW = [
@@ -149,29 +161,57 @@ export default function AppointmentDetail() {
         </div>
       )}
 
-      {/* Prescription */}
-      {d.prescription && (
+      {/* Visit Record */}
+      {d.visit_record && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-5">
-          <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide mb-3">处方信息</h3>
-          {d.prescription.review_detail?.diagnosis && (
-            <p className="text-gray-700 font-medium mb-2">诊断：{d.prescription.review_detail.diagnosis}</p>
+          <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide mb-3">📋 就诊记录</h3>
+          {d.visit_record.diagnosis && (
+            <p className="text-gray-700 font-semibold mb-2">诊断：{d.visit_record.diagnosis}</p>
           )}
-          {d.prescription.items && d.prescription.items.length > 0 && (
-            <div className="space-y-1.5">
-              {d.prescription.items.map((m, i) => (
-                <div key={i} className="text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
-                  <span className="font-medium">{m.drug_name}</span>
-                  <span className="mx-2 text-gray-300">|</span>
-                  {m.dosage} · {m.frequency}
-                  {m.duration && <span className="ml-2 text-gray-400">({m.duration})</span>}
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            {d.visit_record.chief_complaint && (
+              <div><span className="text-gray-400">主诉</span><p className="text-gray-600">{d.visit_record.chief_complaint}</p></div>
+            )}
+            {d.visit_record.physical_exam && (
+              <div><span className="text-gray-400">查体</span><p className="text-gray-600">{d.visit_record.physical_exam}</p></div>
+            )}
+          </div>
+          {d.visit_record.notes && <p className="text-sm text-gray-500 mt-2 bg-yellow-50 rounded-lg px-3 py-2">📝 {d.visit_record.notes}</p>}
+          {d.visit_record.created_at && (
+            <p className="text-xs text-gray-400 mt-2">就诊时间：{new Date(d.visit_record.created_at).toLocaleString("zh-CN")}</p>
+          )}
+        </div>
+      )}
+
+      {/* Prescription */}
+      {d.prescription && d.prescription.items && d.prescription.items.length > 0 && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-5">
+          <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide mb-3">💊 医嘱</h3>
+          <div className="space-y-1.5">
+            {d.prescription.items.map((m, i) => {
+              const t = (m.type || "drug") as keyof typeof ITEM_STYLE;
+              const s = ITEM_STYLE[t] || ITEM_STYLE.drug;
+              const extra = m.extra || {};
+              return (
+                <div key={i} className={`text-sm rounded-lg px-3 py-2 ${s.bg} border ${s.border}`}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{s.icon}</span>
+                    <span className="font-medium text-gray-800">{m.drug_name}</span>
+                  </span>
+                  <span className="text-gray-400 ml-2">
+                    {t === "drug" && `${m.dosage} · ${m.frequency}${m.duration ? ` · ${m.duration}` : ""}`}
+                    {t === "exam" && (extra.note || extra.body_part ? `${extra.body_part || ""}${extra.note ? ` · ${extra.note}` : ""}` : "")}
+                    {t === "infusion" && `${m.dosage} · ${m.frequency}${extra.rate ? ` · ${extra.rate}` : ""}`}
+                    {t === "therapy" && `${extra.method || ""}${extra.frequency ? ` · ${extra.frequency}` : ""}`}
+                    {t === "referral" && `${extra.dept || ""}${extra.reason ? ` — ${extra.reason}` : ""}`}
+                  </span>
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
           {d.prescription.review_outcome && (
-            <p className="text-sm text-gray-500 mt-3">
-              AI 审核：{d.prescription.review_outcome}
-              {d.prescription.review_score != null && ` (${d.prescription.review_score}/10)`}
+            <p className={`text-sm mt-3 px-3 py-2 rounded-lg ${d.prescription.review_outcome === "NORMAL" ? "bg-green-50 text-green-700" : d.prescription.review_outcome === "WARNING" ? "bg-yellow-50 text-yellow-700" : "bg-red-50 text-red-700"}`}>
+              AI 审核：{d.prescription.review_outcome}{d.prescription.review_score != null ? ` (${d.prescription.review_score}/10)` : ""}
             </p>
           )}
         </div>

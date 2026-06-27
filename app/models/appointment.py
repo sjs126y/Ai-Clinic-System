@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from app.models.user import User
     from app.models.doctor import Doctor
     from app.models.department import Department
+    from app.models.visit_record import VisitRecord
 
 from app.database import Base
 
@@ -61,6 +62,9 @@ class Appointment(Base):
     department: Mapped["Department | None"] = relationship("Department")  # noqa: F821
     prescription: Mapped["Prescription | None"] = relationship(  # noqa: F821
         "Prescription", back_populates="appointment", uselist=False
+    )
+    visit_record: Mapped["VisitRecord | None"] = relationship(  # noqa: F821
+        "VisitRecord", uselist=False
     )
 
     def can_transition_to(self, target: AppointmentStatus) -> bool:

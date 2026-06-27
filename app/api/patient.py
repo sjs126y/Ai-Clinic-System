@@ -13,6 +13,7 @@ from app.models.user import User, UserRole
 from app.models.doctor import Doctor
 from app.models.schedule import Schedule
 from app.models.appointment import Appointment, AppointmentStatus
+from app.models.prescription import Prescription
 from app.models.review import Review
 from app import main as _main  # 动态取 redis
 from app.schemas.auth import DoctorPublic
@@ -282,7 +283,8 @@ async def get_appointment_detail(
             joinedload(Appointment.patient),
             joinedload(Appointment.doctor).joinedload(Doctor.user),
             joinedload(Appointment.department),
-            joinedload(Appointment.prescription),
+            joinedload(Appointment.prescription).joinedload(Prescription.items),
+            joinedload(Appointment.visit_record),
         )
         .where(Appointment.id == appointment_id)
     )
