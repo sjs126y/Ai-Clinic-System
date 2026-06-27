@@ -319,7 +319,10 @@ async def list_my_appointments(
             joinedload(Appointment.doctor).joinedload(Doctor.user),
             joinedload(Appointment.department),
         )
-        .where(Appointment.patient_id == user.id)
+        .where(
+            Appointment.patient_id == user.id,
+            Appointment.status != AppointmentStatus.CANCELLED,
+        )
         .order_by(Appointment.created_at.desc())
     )
     return result.scalars().all()
