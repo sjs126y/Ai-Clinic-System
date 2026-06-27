@@ -620,3 +620,31 @@ async def rag_translate(
         "status": "started",
         "message": f"翻译任务已启动，将翻译前 {limit} 条",
     }
+
+
+# ─── 通知 ───
+
+
+@router.get("/notifications")
+async def get_notifications(
+    user: User = Depends(require_role(UserRole.ADMIN)),
+):
+    """获取待处理通知数（AI 驳回处方数）"""
+    from app.main import redis as _redis
+
+    if not _redis:
+        return {"blocked_count": 0}
+    count = await _redis.get("admin:blocked_count")
+    return {"blocked_count": int(count) if count else 0}
+
+
+@router.post("/notifications/ack")
+async def ack_notifications(
+    user: User = Depends(require_role(UserRole.ADMIN)),
+):
+    """清除通知计数"""
+    from app.main import redis as _redis
+
+    if _redis:
+        await _redis.delete("admin:blocked_count")
+    return {"status": "ok"}

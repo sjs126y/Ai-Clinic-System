@@ -22,4 +22,6 @@ export const adminApi = {
   addMedicine: (data: { name: string; category: string; common_dosage?: string; common_frequency?: string; description?: string }) => api.post("/admin/medicines", data),
   updateMedicine: (id: number, data: { name?: string; category?: string; common_dosage?: string; common_frequency?: string; description?: string }) => api.put(`/admin/medicines/${id}`, data),
   deleteMedicine: (id: number) => api.delete(`/admin/medicines/${id}`),
+  getNotifications: () => api.get("/admin/notifications"),
+  ackNotifications: () => api.post("/admin/notifications/ack"),
 };

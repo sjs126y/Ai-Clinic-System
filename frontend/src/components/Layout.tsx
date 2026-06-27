@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Outlet, Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { adminApi } from "../api/admin";
 
 const NAV = {
   patient: [
@@ -25,10 +27,25 @@ const NAV = {
 export default function Layout() {
   const { user, logout } = useAuth();
   const loc = useLocation();
+  const [blockedCount, setBlockedCount] = useState(0);
+
+  // Poll admin notifications
+  useEffect(() => {
+    if (user?.role !== "admin") return;
+    const poll = () => {
+      adminApi.getNotifications().then(r => setBlockedCount(r.data.blocked_count || 0)).catch(() => {});
+    };
+    poll();
+    const id = setInterval(poll, 30000);
+    return () => clearInterval(id);
+  }, [user?.role]);
 
   if (!user) return <Outlet />; // login page, no layout
 
   const links = NAV[user.role as keyof typeof NAV] || [];
+  const clearNotifications = () => {
+    if (blockedCount > 0) adminApi.ackNotifications().then(() => setBlockedCount(0));
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -42,13 +59,19 @@ export default function Layout() {
               <Link
                 key={l.to}
                 to={l.to}
-                className={`text-sm px-2 py-1 rounded ${
+                onClick={l.label === "升级处理" ? clearNotifications : undefined}
+                className={`text-sm px-2 py-1 rounded relative ${
                   loc.pathname.startsWith(l.to)
                     ? "bg-blue-50 text-blue-700"
                     : "text-gray-600 hover:text-gray-900"
                 }`}
               >
                 {l.label}
+                {l.label === "升级处理" && blockedCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                    {blockedCount > 9 ? "!" : blockedCount}
+                  </span>
+                )}
               </Link>
             ))}
           </div>

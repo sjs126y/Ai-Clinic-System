@@ -49,7 +49,9 @@ def run_ai_review(self, prescription_id: int):
             drug_names = [
                 i.drug_name for i in pres.items if i.type in ("drug", "infusion")
             ]
-            rag_context = await retrieve_by_drugs(db, drug_names, top_k=5) if drug_names else []
+            rag_context = (
+                await retrieve_by_drugs(db, drug_names, top_k=5) if drug_names else []
+            )
 
             # 执行审核
             try:
@@ -89,6 +91,14 @@ def run_ai_review(self, prescription_id: int):
                 if result["outcome"] == "BLOCK":
                     appt.block_count += 1
                     appt.status = AppointmentStatus.IN_CONSULTATION
+                    # 通知管理端 — Redis 计数器
+                    try:
+                        import app.main as _m
+
+                        if _m.redis:
+                            await _m.redis.incr("admin:blocked_count")
+                    except Exception:
+                        pass
                 else:
                     appt.status = AppointmentStatus.DISPENSING
 

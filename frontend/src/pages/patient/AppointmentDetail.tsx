@@ -32,6 +32,7 @@ interface ApptDetail {
   doctor?: DoctorInfo; department?: { name: string };
   prescription?: PrescriptionInfo;
   visit_record?: VisitInfo;
+  triage_result?: { recovery_guidance?: { follow_up?: { suggested_date?: string; reason?: string }; medication_reminders?: any[]; dietary_restrictions?: any[] } };
 }
 
 const STATUS_FLOW = [
@@ -234,8 +235,52 @@ export default function AppointmentDetail() {
         </div>
       )}
 
+      {/* Recovery Guidance */}
+      {d.status === "RECOVERY" && d.triage_result?.recovery_guidance && (
+        <div className="bg-teal-50 rounded-2xl border border-teal-100 p-5 mb-5">
+          <h3 className="font-semibold text-teal-800 mb-3">🏥 AI 康复指导</h3>
+          {d.triage_result.recovery_guidance.medication_reminders && (
+            <div className="mb-3">
+              <p className="text-sm font-medium text-teal-700 mb-1">💊 用药提醒</p>
+              <div className="space-y-1">
+                {(d.triage_result.recovery_guidance.medication_reminders as any[]).map((r: any, i: number) => (
+                  <p key={i} className="text-sm text-teal-600 ml-2">
+                    · {r.drug}：{r.dosage} — {r.timing}{r.note ? `（${r.note}）` : ""}
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
+          {d.triage_result.recovery_guidance.dietary_restrictions && (
+            <div className="mb-3">
+              <p className="text-sm font-medium text-teal-700 mb-1">🍽 饮食禁忌</p>
+              {(d.triage_result.recovery_guidance.dietary_restrictions as any[]).map((r: any, i: number) => (
+                <p key={i} className="text-sm text-teal-600 ml-2">· {r.restriction} — {r.reason}</p>
+              ))}
+            </div>
+          )}
+          {d.triage_result.recovery_guidance.follow_up && (
+            <div className="bg-white rounded-xl p-3 border border-teal-200">
+              <p className="text-sm font-medium text-teal-700">📅 复诊建议</p>
+              <p className="text-sm text-teal-600 mt-1">
+                {d.triage_result.recovery_guidance.follow_up.suggested_date && `${d.triage_result.recovery_guidance.follow_up.suggested_date}`}
+                {d.triage_result.recovery_guidance.follow_up.reason && ` — ${d.triage_result.recovery_guidance.follow_up.reason}`}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Actions */}
       <div className="flex gap-3">
+        {d.status === "RECOVERY" && (
+          <Link
+            to={`/patient/triage?message=复诊`}
+            className="flex-1 text-center bg-teal-600 text-white py-4 rounded-xl text-sm font-medium hover:bg-teal-700 transition-colors shadow-sm"
+          >
+            🔄 一键复诊
+          </Link>
+        )}
         {d.status === "DISPENSING" && (
           <button
             onClick={pickup}
