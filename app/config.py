@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24  # 24h
 
+    # Rate limiting
+    rate_login_max: int = 20
+    rate_triage_max: int = 10
+
     # App
     app_host: str = "0.0.0.0"
     app_port: int = 8000
