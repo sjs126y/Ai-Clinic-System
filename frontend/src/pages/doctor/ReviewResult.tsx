@@ -3,6 +3,57 @@ import { useParams, Link } from "react-router-dom";
 import { doctorApi } from "../../api/doctor";
 import Loading from "../../components/Loading";
 
+function formatAgentConclusion(conclusion: any): React.ReactNode {
+  if (!conclusion) return null;
+  if (typeof conclusion === "string") {
+    // Try parse as JSON, fallback to plain text
+    try {
+      const obj = JSON.parse(conclusion);
+      return formatAgentConclusion(obj);
+    } catch {
+      return <p className="text-sm text-gray-700 whitespace-pre-wrap">{conclusion}</p>;
+    }
+  }
+  if (typeof conclusion !== "object") return String(conclusion);
+
+  // Extract structured fields
+  const issues = conclusion.issues || conclusion.findings || [];
+  const summary = conclusion.summary || conclusion.conclusion || "";
+  const riskLevel = conclusion.risk_level || conclusion.risk || conclusion.severity || "";
+
+  return (
+    <div className="space-y-2">
+      {riskLevel && (
+        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+          String(riskLevel).includes("高") || String(riskLevel).includes("high") ? "bg-red-100 text-red-600" : "bg-yellow-100 text-yellow-700"
+        }`}>
+          {riskLevel}
+        </span>
+      )}
+      {Array.isArray(issues) && issues.length > 0 && (
+        <ul className="space-y-1">
+          {issues.map((iss: any, i: number) => (
+            <li key={i} className="text-sm text-gray-700 flex items-start gap-1.5">
+              <span className="text-red-400 mt-1">•</span>
+              <span>{typeof iss === "string" ? iss : (iss.description || iss.issue || iss.drug_pair || JSON.stringify(iss))}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!Array.isArray(issues) && issues && (
+        <p className="text-sm text-gray-700 whitespace-pre-wrap">{String(issues)}</p>
+      )}
+      {summary && <p className="text-sm text-gray-600 italic mt-1">{summary}</p>}
+      {/* Fallback: show non-standard fields */}
+      {!riskLevel && !summary && !Array.isArray(issues) && (
+        <p className="text-sm text-gray-700 whitespace-pre-wrap">
+          {Object.entries(conclusion).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join("\n")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function ReviewResult() {
   const { prescriptionId } = useParams();
   const [data, setData] = useState<any>(null);
@@ -83,8 +134,52 @@ export default function ReviewResult() {
         <p className="text-sm opacity-70 mt-1">安全评分: {data.review_score ?? "—"}/10</p>
       </div>
 
-      {/* Confirmed issues */}
-      {detail?.c_conclusion?.confirmed_issues?.length > 0 && (
+      {/* BLOCK — show rejection details prominently */}
+      {oc === "BLOCK" && (
+        <div className="bg-red-50 rounded-2xl border-2 border-red-300 shadow-sm p-5">
+          <h3 className="font-semibold text-red-800 mb-2">🚫 处方被驳回</h3>
+          <p className="text-sm text-red-600 mb-3">AI 审核发现严重问题，请修改处方后重新提交</p>
+          {detail?.c_conclusion?.confirmed_issues?.length > 0 && (
+            <div className="space-y-2 mb-3">
+              {detail.c_conclusion.confirmed_issues.map((ci: any, i: number) => (
+                <div key={i} className="bg-white border border-red-200 rounded-xl p-3">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xs font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded">{ci.severity || "严重"}</span>
+                    <span className="text-sm font-semibold text-red-700">{ci.issue || ci.drug_pair || ""}</span>
+                  </div>
+                  <p className="text-sm text-gray-700">{ci.description || ci.reason || ""}</p>
+                  {(ci.action_required || ci.suggestion) && (
+                    <p className="text-xs text-red-500 mt-1.5">💡 {ci.action_required || ci.suggestion}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {/* Agent opinions — formatted, no raw JSON */}
+          {(detail?.a_conclusion || detail?.b_conclusion) && (
+            <details className="text-sm mt-3">
+              <summary className="text-red-600 cursor-pointer font-medium">查看审核详情</summary>
+              <div className="mt-2 space-y-2 pl-2 border-l-2 border-red-200">
+                {detail?.a_conclusion && (
+                  <div className="bg-white rounded-lg p-3">
+                    <p className="text-xs text-gray-400 mb-1">Agent A（审核官）初审</p>
+                    {formatAgentConclusion(detail.a_conclusion)}
+                  </div>
+                )}
+                {detail?.b_conclusion && (
+                  <div className="bg-white rounded-lg p-3">
+                    <p className="text-xs text-gray-400 mb-1">Agent B（反驳官）挑战</p>
+                    {formatAgentConclusion(detail.b_conclusion)}
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
+
+      {/* Confirmed issues (non-BLOCK: WARNING or NORMAL) */}
+      {oc !== "BLOCK" && detail?.c_conclusion?.confirmed_issues?.length > 0 && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
           <h3 className="font-semibold text-gray-700 mb-3">确认的问题</h3>
           <div className="space-y-2">
@@ -132,19 +227,21 @@ export default function ReviewResult() {
         </div>
       )}
 
-      {/* Three-agent debate details */}
+      {/* Three-agent debate details — formatted, no raw JSON */}
       {detail && (
         <details className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
           <summary className="font-semibold text-gray-700 cursor-pointer select-none">查看三辩完整过程</summary>
-          <div className="mt-4 space-y-4 text-sm">
+          <div className="mt-4 space-y-4">
             {(["a_conclusion", "b_conclusion", "c_conclusion"] as const).map((key, i) => {
-              const label = ["Agent A · 审核官", "Agent B · 反驳官", "Agent C · 裁判官"][i];
+              const label = ["Agent A · 审核官（初审处方）", "Agent B · 反驳官（挑战 A）", "Agent C · 裁判官（综合裁决）"][i];
+              const bg = ["bg-blue-50 border-blue-100", "bg-amber-50 border-amber-100", "bg-purple-50 border-purple-100"][i];
+              if (!detail[key]) return null;
               return (
-                <div key={key}>
-                  <h4 className="font-medium text-gray-600 mb-1">{label}</h4>
-                  <pre className="bg-gray-50 rounded-lg p-3 text-xs overflow-auto max-h-40 whitespace-pre-wrap">
-                    {JSON.stringify(detail[key], null, 2)}
-                  </pre>
+                <div key={key} className={`rounded-xl border p-4 ${bg}`}>
+                  <h4 className="font-semibold text-gray-700 mb-2 text-sm">{label}</h4>
+                  <div className="text-sm text-gray-700">
+                    {formatAgentConclusion(detail[key])}
+                  </div>
                 </div>
               );
             })}
