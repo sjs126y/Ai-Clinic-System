@@ -148,45 +148,60 @@ async def seed(db: AsyncSession):
         existing_user = await db.execute(
             select(User).where(User.email == f"d_{name}@clinic.ai")
         )
-        if existing_user.scalar_one_or_none():
-            continue
+        existing = existing_user.scalar_one_or_none()
+        if existing:
+            # 已存在的医生只补排班（如果缺的话）
+            doc_result = await db.execute(select(Doctor).where(Doctor.user_id == existing.id))
+            doc = doc_result.scalar_one_or_none()
+            if doc:
+                doctor_id = doc.id
+            else:
+                continue
+        else:
+            u = User(
+                email=f"d_{name}@clinic.ai",
+                password_hash=hash_password("123456"),
+                role=UserRole.DOCTOR,
+                name=name,
+                gender="F" if name[-1] in "芳慧丽敏华方明洁" else "M",
+            )
+            db.add(u)
+            await db.flush()
 
-        u = User(
-            email=f"d_{name}@clinic.ai",
-            password_hash=hash_password("123456"),
-            role=UserRole.DOCTOR,
-            name=name,
-            gender="F" if name[-1] in "芳慧丽敏华方明洁" else "M",
-        )
-        db.add(u)
-        await db.flush()
+            d = Doctor(
+                user_id=u.id,
+                department_id=dept_id,
+                title=title,
+                specialty=specialty,
+                tags=tags,
+            )
+            db.add(d)
+            await db.flush()
+            user_map[name] = u.id
+            doctor_id = d.id
 
-        d = Doctor(
-            user_id=u.id,
-            department_id=dept_id,
-            title=title,
-            specialty=specialty,
-            tags=tags,
-        )
-        db.add(d)
-        await db.flush()
-        user_map[name] = u.id
-        doctor_id = d.id
-
-        # 生成未来 14 天的排班
+        # 生成未来 14 天的排班（检查是否已有，缺的才补）
         today = date.today()
         for i in range(14):
             d_date = today + timedelta(days=i)
             for period in [Period.AM, Period.PM]:
-                db.add(
-                    Schedule(
-                        doctor_id=doctor_id,
-                        date=d_date,
-                        period=period,
-                        max_patients=20,
-                        booked_count=0,
-                    )
+                has_sched = await db.execute(
+                    select(Schedule).where(
+                        Schedule.doctor_id == doctor_id,
+                        Schedule.date == d_date,
+                        Schedule.period == period,
+                    ).limit(1)
                 )
+                if not has_sched.scalar_one_or_none():
+                    db.add(
+                        Schedule(
+                            doctor_id=doctor_id,
+                            date=d_date,
+                            period=period,
+                            max_patients=20,
+                            booked_count=0,
+                        )
+                    )
 
     print(f"医生: {len(user_map)} 位 + 14天排班")
 
