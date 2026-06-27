@@ -49,9 +49,12 @@ def run_ai_review(self, prescription_id: int):
             drug_names = [
                 i.drug_name for i in pres.items if i.type in ("drug", "infusion")
             ]
-            rag_context = (
-                await retrieve_by_drugs(db, drug_names, top_k=5) if drug_names else []
-            )
+            rag_context = []
+            if drug_names:
+                try:
+                    rag_context = await retrieve_by_drugs(db, drug_names, top_k=5)
+                except Exception as e:
+                    _log.warning("RAG retrieval failed (model not loaded?), continuing without: %s", e)
 
             # 执行审核
             try:

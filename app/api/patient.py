@@ -229,8 +229,8 @@ async def cancel_appointment(
         raise HTTPException(status_code=404, detail="预约不存在")
     if appt.patient_id != user.id:
         raise HTTPException(status_code=403, detail="无权操作")
-    if appt.status != AppointmentStatus.CONFIRMED:
-        raise HTTPException(status_code=400, detail="仅已确认的预约可取消")
+    if appt.status not in (AppointmentStatus.CONFIRMED, AppointmentStatus.PENDING):
+        raise HTTPException(status_code=400, detail="仅待支付或已确认的预约可取消")
 
     appt.status = AppointmentStatus.CANCELLED
     # 退款挂号费
