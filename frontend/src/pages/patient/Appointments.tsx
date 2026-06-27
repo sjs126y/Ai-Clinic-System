@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { patientApi } from "../../api/patient";
 import { statusLabel, statusColor } from "../../components/StatusBadge";
 import Loading from "../../components/Loading";
@@ -18,6 +18,7 @@ export default function Appointments() {
   const [myAppts, setMyAppts] = useState<MyAppt[]>([]);
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     setLoading(true);
@@ -27,10 +28,14 @@ export default function Appointments() {
 
   const book = async (schedId: number, date: string, period: string) => {
     try {
-      await patientApi.createAppointment({ doctor_id: doctorId, department_id: deptId, schedule_id: schedId, scheduled_date: date, period });
-      setMsg("预约成功！");
-      patientApi.getSchedules(doctorId, { days: 7 }).then(r => setSlots(r.data));
-      patientApi.getMyAppointments().then(r => setMyAppts(r.data));
+      const res = await patientApi.createAppointment({ doctor_id: doctorId, department_id: deptId, schedule_id: schedId, scheduled_date: date, period });
+      const newId = res.data.id;
+      // 预约后跳转到详情页
+      if (newId) {
+        navigate(`/patient/appointments/${newId}`);
+      } else {
+        navigate("/patient/appointments");
+      }
     } catch (e: any) {
       const detail = e?.response?.data?.detail;
       setMsg(detail || "预约失败，请重试");
@@ -101,7 +106,11 @@ export default function Appointments() {
           )}
           <div className="space-y-3">
             {myAppts.filter(a => a.status !== "PENDING").map(a => (
-              <div key={a.id} className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center justify-between hover:shadow-sm transition-shadow">
+              <div
+                key={a.id}
+                onClick={() => navigate(`/patient/appointments/${a.id}`)}
+                className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center justify-between hover:shadow-md hover:border-blue-100 transition-all cursor-pointer"
+              >
                 <div className="flex items-center gap-4 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-500 text-sm font-bold flex-shrink-0">
                     {a.period === "AM" ? "上" : "下"}
@@ -122,7 +131,8 @@ export default function Appointments() {
                 </div>
                 {a.status === "CONFIRMED" && (
                   <button
-                    onClick={async () => {
+                    onClick={async (e) => {
+                      e.stopPropagation();
                       try { await patientApi.cancelAppointment(a.id); patientApi.getMyAppointments().then(r => setMyAppts(r.data)); } catch { setMsg("取消失败"); }
                     }}
                     className="text-gray-400 hover:text-red-500 text-sm flex-shrink-0 ml-3 transition-colors"

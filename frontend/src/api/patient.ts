@@ -21,6 +21,8 @@ export const patientApi = {
     patient_id?: number;
   }) => api.post("/patient/appointments", data),
   getMyAppointments: () => api.get("/patient/appointments"),
+  getAppointmentDetail: (apptId: number) =>
+    api.get(`/patient/appointments/${apptId}`),
   cancelAppointment: (apptId: number) =>
     api.patch(`/patient/appointments/${apptId}/cancel`),
   createReview: (apptId: number, data: {
@@ -34,4 +36,6 @@ export const patientApi = {
     api.post(`/patient/triage/answer`, null, { params: { answer } }),
   getTriageHistory: () => api.get("/patient/triage/history"),
   clearTriageHistory: () => api.delete("/patient/triage/history"),
+  searchMedicines: (params?: { search?: string; category?: string }) =>
+    api.get("/patient/medicines", { params }),
 };

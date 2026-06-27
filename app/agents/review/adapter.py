@@ -36,7 +36,7 @@ class ReviewAdapter:
         prescription_text = f"处方：\n{drugs_text}"
 
         rag_text = "\n".join(
-            f"- [{r['severity']}] {r['drugs']}: {r['rule']}" for r in rag_context
+            f"- [{r['severity']}] {r['drugs']}: {r['text']}" for r in rag_context
         )
 
         # 1. Agent A 审核
@@ -121,7 +121,9 @@ class ReviewAdapter:
         prompt = SCORE_PROMPT.format(
             target=target,
             context=f"处方：{prescription_info}\n最终裁决：{json.dumps(final_verdict, ensure_ascii=False)}",
-            target_conclusion=json.dumps(target_conclusion, ensure_ascii=False, indent=2),
+            target_conclusion=json.dumps(
+                target_conclusion, ensure_ascii=False, indent=2
+            ),
             final_verdict=json.dumps(final_verdict, ensure_ascii=False, indent=2),
         )
         messages = [

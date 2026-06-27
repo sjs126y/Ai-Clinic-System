@@ -83,6 +83,16 @@
 
 ## 开发服务管理
 
+**启动前必须先启动 Docker**（PostgreSQL + Redis 依赖）：
+
+```bash
+# Docker Desktop（Windows，如未启动）
+start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+
+# 等待 Docker 就绪后启动容器
+cd c:/Users/MR/Desktop/ai-clinic && docker compose up -d
+```
+
 ```bash
 # 后端 (端口 8002)
 bash scripts/dev.sh
@@ -111,3 +121,8 @@ cd frontend && npm run dev
 - PostgreSQL `date` 列比较必须传 Python `date` 对象，不能传 `.isoformat()` 字符串
 - HashRouter 下 query params 用 `createSearchParams` + object form `to`
 - AuthContext 鉴权是异步的，刷新时 user 初始为 null，需要 `loading` 状态
+
+## 环境变量注意事项
+
+- **VIRTUAL_ENV 冲突**：WSL 终端默认 `VIRTUAL_ENV=D:\Develop\hermes\.venv`，会覆盖项目 venv。跑 Python 命令前先 `unset VIRTUAL_ENV` 或 `export VIRTUAL_ENV=`，然后用项目的 `.venv/Scripts/python.exe`。
+- **uv run 不可靠**：WSL 下 `uv run python` 可能走错 venv。直接用 `.venv/Scripts/python.exe` 显式路径。

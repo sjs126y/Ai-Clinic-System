@@ -159,7 +159,10 @@ TOOL_SCHEMAS = {
                             "type": "object",
                             "properties": {
                                 "label": {"type": "string", "description": "选项标签"},
-                                "description": {"type": "string", "description": "选项说明"},
+                                "description": {
+                                    "type": "string",
+                                    "description": "选项说明",
+                                },
                             },
                             "required": ["label"],
                         },
@@ -190,8 +193,15 @@ TOOL_SCHEMAS = {
                 "properties": {
                     "department_id": {"type": "integer", "description": "科室ID"},
                     "date": {"type": "string", "description": "日期 YYYY-MM-DD"},
-                    "gender": {"type": "string", "enum": ["M", "F"], "description": "性别筛选"},
-                    "sort_by_score": {"type": "boolean", "description": "是否按评分排序（仅AI可用）"},
+                    "gender": {
+                        "type": "string",
+                        "enum": ["M", "F"],
+                        "description": "性别筛选",
+                    },
+                    "sort_by_score": {
+                        "type": "boolean",
+                        "description": "是否按评分排序（仅AI可用）",
+                    },
                 },
             },
         },
@@ -208,7 +218,10 @@ TOOL_SCHEMAS = {
                     "doctor_id": {"type": "integer"},
                     "department_id": {"type": "integer"},
                     "schedule_id": {"type": "integer"},
-                    "scheduled_date": {"type": "string", "description": "日期 YYYY-MM-DD"},
+                    "scheduled_date": {
+                        "type": "string",
+                        "description": "日期 YYYY-MM-DD",
+                    },
                     "period": {"type": "string", "enum": ["AM", "PM"]},
                 },
                 "required": [
@@ -230,9 +243,18 @@ TOOL_SCHEMAS = {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "summary": {"type": "string", "description": "一句话问诊总结，包含症状、持续时间、病史等关键信息"},
-                    "recommended_department": {"type": "string", "description": "推荐的科室名称"},
-                    "recommended_doctor": {"type": "string", "description": "推荐的医生姓名及理由，如'郑骨科（主任医师）— 关节置换、脊柱微创'"},
+                    "summary": {
+                        "type": "string",
+                        "description": "一句话问诊总结，包含症状、持续时间、病史等关键信息",
+                    },
+                    "recommended_department": {
+                        "type": "string",
+                        "description": "推荐的科室名称",
+                    },
+                    "recommended_doctor": {
+                        "type": "string",
+                        "description": "推荐的医生姓名及理由，如'郑骨科（主任医师）— 关节置换、脊柱微创'",
+                    },
                     "urgency": {
                         "type": "string",
                         "enum": ["low", "medium", "high", "emergency"],
@@ -244,7 +266,12 @@ TOOL_SCHEMAS = {
                         "description": "已排查的红旗症状，如['胸痛','呼吸困难']",
                     },
                 },
-                "required": ["summary", "recommended_department", "urgency", "red_flags_checked"],
+                "required": [
+                    "summary",
+                    "recommended_department",
+                    "urgency",
+                    "red_flags_checked",
+                ],
             },
         },
     },

@@ -15,6 +15,13 @@ redis: Redis | None = None
 async def lifespan(app: FastAPI):  # type: ignore[arg-type]
     global redis
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    # 启动时加载药品缓存到 Redis
+    try:
+        from app.cache import load_medicines_cache
+
+        await load_medicines_cache(redis)
+    except Exception:
+        pass  # 数据库可能还未就绪，等 seed 时再加载
     yield
     if redis:
         await redis.close()

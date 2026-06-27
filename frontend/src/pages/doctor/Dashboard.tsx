@@ -11,13 +11,14 @@ interface Appt {
   period: string;
   status: string;
   block_count?: number;
-  triage_result?: { summary?: string; urgency?: string; recommended_department?: string; red_flags_checked?: string[] };
+  triage_result?: { summary?: string; urgency?: string; red_flags_checked?: string[] };
   prescription?: { id: number; review_outcome: string };
 }
 
 export default function Dashboard() {
   const [appts, setAppts] = useState<Appt[]>([]);
   const [loading, setLoading] = useState(false);
+  const [msg, setMsg] = useState("");
 
   const load = () => {
     setLoading(true);
@@ -25,61 +26,136 @@ export default function Dashboard() {
   };
   useEffect(load, []);
 
-  const start = async (id: number) => { await doctorApi.startConsultation(id); load(); };
-  const dispense = async (id: number) => { await doctorApi.dispense(id); load(); };
+  const act = async (fn: () => Promise<any>, label: string) => {
+    try { await fn(); setMsg(`操作成功：${label}`); load(); }
+    catch { setMsg(`操作失败：${label}`); }
+  };
+
+  const urgencyBadge = (u: string) => {
+    if (u === "emergency") return "bg-red-100 text-red-700";
+    if (u === "high") return "bg-orange-100 text-orange-700";
+    return "bg-gray-100 text-gray-500";
+  };
 
   return (
-    <div>
-      <h2 className="text-xl font-bold mb-4">患者列表</h2>
-      {loading && <Loading />}
-      {!loading && appts.length === 0 && (
-        <div className="text-center py-12 text-gray-400">暂无患者</div>
-      )}
-      <div className="space-y-3">
-        {appts.map(a => (
-          <div key={a.id} className="border rounded-lg p-4 flex justify-between items-center">
-            <div className="space-y-1">
-              <div className="flex items-center gap-3">
-                <span className="font-semibold">{a.patient?.name || "未知"}</span>
-                {a.patient?.gender && <span className="text-xs text-gray-400">{a.patient.gender === "M" ? "男" : "女"}</span>}
-                <span className="text-sm text-gray-500">{a.scheduled_date} {a.period === "AM" ? "上午" : "下午"}</span>
-                <span className={`px-2 py-0.5 rounded text-xs font-medium ${statusColor(a.status)}`}>{statusLabel(a.status)}</span>
-                {a.triage_result?.urgency && a.triage_result.urgency !== "low" && (
-                  <span className={`text-xs px-1.5 py-0.5 rounded ${a.triage_result.urgency === "emergency" ? "bg-red-100 text-red-600" : "bg-orange-100 text-orange-600"}`}>
-                    {a.triage_result.urgency === "emergency" ? "紧急" : "需关注"}
-                  </span>
-                )}
-              </div>
-              {a.triage_result?.summary && (
-                <div className="text-xs text-gray-500">AI 预问诊: {a.triage_result.summary.slice(0, 80)}</div>
-              )}
-              {a.triage_result?.red_flags_checked && a.triage_result.red_flags_checked.length > 0 && (
-                <div className="text-xs text-gray-400">红旗筛查: {a.triage_result.red_flags_checked.join("、")}</div>
-              )}
-              {a.block_count ? <div className="text-xs text-red-500">已驳回 {a.block_count} 次</div> : null}
-              {a.prescription?.review_outcome && (
-                <div className="text-xs text-gray-500">
-                  AI 审核: {a.prescription.review_outcome === "NORMAL" ? "✅ 通过" : a.prescription.review_outcome === "WARNING" ? "⚠️ 警告" : "❌ 驳回"}
-                </div>
-              )}
-            </div>
-            <div className="flex gap-2 flex-shrink-0">
-              {a.status === "CONFIRMED" && (
-                <button onClick={() => start(a.id)} className="bg-blue-600 text-white px-3 py-1 rounded text-sm">开始看诊</button>
-              )}
-              {a.status === "IN_CONSULTATION" && (
-                <Link to={`/doctor/prescription/${a.id}`} className="bg-green-600 text-white px-3 py-1 rounded text-sm">开处方</Link>
-              )}
-              {a.status === "DISPENSING" && (
-                <button onClick={() => dispense(a.id)} className="bg-orange-500 text-white px-3 py-1 rounded text-sm">确认取药</button>
-              )}
-              {a.prescription?.id && a.status !== "IN_CONSULTATION" && a.status !== "CONFIRMED" && (
-                <Link to={`/doctor/review/${a.prescription.id}`} className="text-blue-600 underline text-sm">详情</Link>
-              )}
-            </div>
-          </div>
-        ))}
+    <div className="max-w-4xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-800">今日看诊</h2>
+          <p className="text-sm text-gray-400 mt-1">共 {appts.length} 位患者</p>
+        </div>
+        <Link to="/doctor/schedules" className="text-blue-500 hover:text-blue-700 text-sm font-medium transition-colors">
+          查看排班 →
+        </Link>
       </div>
+
+      {msg && (
+        <div className={`px-4 py-3 rounded-xl text-sm mb-4 ${msg.includes("失败") ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}>
+          {msg}
+        </div>
+      )}
+
+      {loading ? <Loading /> : appts.length === 0 ? (
+        <div className="text-center py-20">
+          <p className="text-4xl mb-3">📋</p>
+          <p className="text-gray-400">暂无患者预约</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {appts.map(a => (
+            <div key={a.id} className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm hover:shadow-md transition-shadow">
+              {/* Top row: patient info + actions */}
+              <div className="flex items-start justify-between">
+                <div className="flex items-start gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-blue-500 font-bold text-lg flex-shrink-0">
+                    {a.patient?.name?.[0] || "?"}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-gray-800">{a.patient?.name || "未知"}</span>
+                      {a.patient?.gender && (
+                        <span className="text-xs text-gray-400">{a.patient.gender === "M" ? "男" : "女"}</span>
+                      )}
+                      <span className="text-sm text-gray-500">{a.scheduled_date} {a.period === "AM" ? "上午" : "下午"}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(a.status)}`}>
+                        {statusLabel(a.status)}
+                      </span>
+                    </div>
+                    {/* AI triage */}
+                    {a.triage_result?.urgency && (
+                      <span className={`inline-block text-xs px-1.5 py-0.5 rounded mt-1 ${urgencyBadge(a.triage_result.urgency)}`}>
+                        {a.triage_result.urgency === "emergency" ? "🚨 紧急" : a.triage_result.urgency === "high" ? "⚠️ 需关注" : "普通"}
+                      </span>
+                    )}
+                    {a.triage_result?.summary && (
+                      <p className="text-sm text-gray-500 mt-1 line-clamp-2">AI 预问诊: {a.triage_result.summary}</p>
+                    )}
+                    {a.triage_result?.red_flags_checked && a.triage_result.red_flags_checked.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {a.triage_result.red_flags_checked.map(rf => (
+                          <span key={rf} className="text-xs bg-green-50 text-green-600 px-1.5 py-0.5 rounded">✅ {rf}</span>
+                        ))}
+                      </div>
+                    )}
+                    {/* Review status */}
+                    {a.block_count ? <p className="text-xs text-red-500 mt-1">⚠️ AI 已驳回 {a.block_count} 次</p> : null}
+                    {a.prescription?.review_outcome && (
+                      <p className="text-xs mt-1">
+                        AI 审核:{" "}
+                        {a.prescription.review_outcome === "NORMAL" ? "✅ 通过" : a.prescription.review_outcome === "WARNING" ? "⚠️ 警告" : "❌ 驳回"}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Action buttons */}
+                <div className="flex gap-2 flex-shrink-0 ml-3">
+                  {a.status === "CONFIRMED" && (
+                    <button
+                      onClick={() => act(() => doctorApi.startConsultation(a.id), "开始看诊")}
+                      className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
+                    >
+                      开始看诊
+                    </button>
+                  )}
+                  {a.status === "IN_CONSULTATION" && (
+                    <Link
+                      to={`/doctor/prescription/${a.id}`}
+                      className="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-green-700 transition-colors text-center"
+                    >
+                      开处方
+                    </Link>
+                  )}
+                  {a.status === "PRESCRIPTION_REVIEW" && a.prescription?.id && (
+                    <Link
+                      to={`/doctor/review/${a.prescription.id}`}
+                      className="bg-yellow-500 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-yellow-600 transition-colors text-center"
+                    >
+                      AI 审核中...
+                    </Link>
+                  )}
+                  {a.status === "DISPENSING" && (
+                    <button
+                      onClick={() => act(() => doctorApi.dispense(a.id), "确认取药")}
+                      className="bg-orange-500 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-orange-600 transition-colors"
+                    >
+                      确认取药
+                    </button>
+                  )}
+                  {a.prescription?.id && !["IN_CONSULTATION", "CONFIRMED"].includes(a.status) && (
+                    <Link
+                      to={`/doctor/review/${a.prescription.id}`}
+                      className="border border-gray-200 text-gray-600 px-4 py-2 rounded-xl text-sm hover:bg-gray-50 transition-colors text-center"
+                    >
+                      审核详情
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

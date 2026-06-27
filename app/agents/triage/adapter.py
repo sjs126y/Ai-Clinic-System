@@ -27,11 +27,36 @@ class TriageAdapter:
         self.config = get_mode_preset(mode)
 
         self.tools = ToolRegistry()
-        self.tools.register("ask_patient_question", TOOL_SCHEMAS["ask_patient_question"], ask_patient_question, stops_loop=True)
-        self.tools.register("list_departments_tool", TOOL_SCHEMAS["list_departments_tool"], list_departments_tool, stops_loop=False)
-        self.tools.register("list_doctors_tool", TOOL_SCHEMAS["list_doctors_tool"], list_doctors_tool, stops_loop=False)
-        self.tools.register("create_appointment_tool", TOOL_SCHEMAS["create_appointment_tool"], create_appointment_tool, stops_loop=True)
-        self.tools.register("complete_triage", TOOL_SCHEMAS["complete_triage"], complete_triage, stops_loop=True)
+        self.tools.register(
+            "ask_patient_question",
+            TOOL_SCHEMAS["ask_patient_question"],
+            ask_patient_question,
+            stops_loop=True,
+        )
+        self.tools.register(
+            "list_departments_tool",
+            TOOL_SCHEMAS["list_departments_tool"],
+            list_departments_tool,
+            stops_loop=False,
+        )
+        self.tools.register(
+            "list_doctors_tool",
+            TOOL_SCHEMAS["list_doctors_tool"],
+            list_doctors_tool,
+            stops_loop=False,
+        )
+        self.tools.register(
+            "create_appointment_tool",
+            TOOL_SCHEMAS["create_appointment_tool"],
+            create_appointment_tool,
+            stops_loop=True,
+        )
+        self.tools.register(
+            "complete_triage",
+            TOOL_SCHEMAS["complete_triage"],
+            complete_triage,
+            stops_loop=True,
+        )
 
         self.harness = Harness(
             tools=self.tools,
@@ -40,7 +65,9 @@ class TriageAdapter:
             config=self.config,
         )
 
-    async def run(self, user_id: int, message: str, profile_json: dict | None = None) -> dict:
+    async def run(
+        self, user_id: int, message: str, profile_json: dict | None = None
+    ) -> dict:
         """执行一轮预问诊，返回前端可用格式"""
         uid = str(user_id)
 
@@ -53,7 +80,9 @@ class TriageAdapter:
         if profile_json:
             existing = await self.memory.load(uid)
             if not existing:
-                profile_text = f"患者已有基础信息：{json.dumps(profile_json, ensure_ascii=False)}"
+                profile_text = (
+                    f"患者已有基础信息：{json.dumps(profile_json, ensure_ascii=False)}"
+                )
 
         resp: AgentResponse = await self.harness.run(uid, message, profile_text)
 

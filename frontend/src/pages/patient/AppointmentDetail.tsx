@@ -1,0 +1,201 @@
+import { useEffect, useState } from "react";
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { patientApi } from "../../api/patient";
+import { statusLabel, statusColor } from "../../components/StatusBadge";
+import Loading from "../../components/Loading";
+
+interface DoctorInfo {
+  id: number; title: string; specialty?: string;
+  user?: { name: string; gender?: string };
+  department?: { name: string };
+}
+interface PrescriptionInfo {
+  id: number; diagnosis: string; medicines?: { name: string; dosage: string; frequency: string }[];
+  notes?: string; created_at: string;
+}
+interface ApptDetail {
+  id: number; doctor_id: number; department_id: number;
+  scheduled_date: string; period: string; status: string;
+  block_count: number; created_at: string;
+  doctor?: DoctorInfo; department?: { name: string };
+  prescription?: PrescriptionInfo;
+}
+
+const STATUS_FLOW = [
+  { key: "CONFIRMED", label: "已预约", desc: "预约确认，等待就诊" },
+  { key: "IN_CONSULTATION", label: "就诊中", desc: "医生正在看诊" },
+  { key: "PRESCRIPTION_REVIEW", label: "AI 审核", desc: "处方正在 AI 审核中" },
+  { key: "DISPENSING", label: "开药中", desc: "准备药品" },
+  { key: "DISPENSED", label: "已取药", desc: "药品已发放" },
+  { key: "RECOVERY", label: "康复指导", desc: "AI 康复建议已生成" },
+];
+
+export default function AppointmentDetail() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [detail, setDetail] = useState<ApptDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!id) return;
+    patientApi.getAppointmentDetail(Number(id))
+      .then(r => { setDetail(r.data); setLoading(false); })
+      .catch(() => { setError("无法加载预约详情"); setLoading(false); });
+  }, [id]);
+
+  const cancel = async () => {
+    if (!detail) return;
+    try {
+      await patientApi.cancelAppointment(detail.id);
+      setDetail({ ...detail, status: "PENDING" });
+    } catch { setError("取消失败"); }
+  };
+
+  if (loading) return <Loading />;
+  if (error || !detail) {
+    return (
+      <div className="max-w-2xl mx-auto text-center py-20">
+        <p className="text-gray-400">{error || "预约不存在"}</p>
+        <Link to="/patient/appointments" className="text-blue-500 mt-3 inline-block">← 返回</Link>
+      </div>
+    );
+  }
+
+  const d = detail;
+  const statusIdx = STATUS_FLOW.findIndex(s => s.key === d.status);
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      <Link to="/patient/appointments" className="text-sm text-blue-500 hover:text-blue-700 mb-4 inline-block">
+        ← 我的预约
+      </Link>
+
+      {/* Status Timeline */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-5">
+        <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide mb-4">就诊进度</h3>
+        <div className="flex items-center flex-wrap gap-2">
+          {STATUS_FLOW.map((s, i) => (
+            <div key={s.key} className="flex items-center gap-2">
+              <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium ${
+                i <= statusIdx
+                  ? "bg-blue-50 text-blue-700 border border-blue-200"
+                  : "bg-gray-50 text-gray-300 border border-gray-100"
+              }`}>
+                <span className={`w-2 h-2 rounded-full ${i <= statusIdx ? "bg-blue-500" : "bg-gray-300"}`} />
+                {s.label}
+              </div>
+              {i < STATUS_FLOW.length - 1 && (
+                <div className={`w-4 h-0.5 ${i < statusIdx ? "bg-blue-300" : "bg-gray-200"}`} />
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-gray-400 mt-3">
+          {STATUS_FLOW[Math.max(0, statusIdx)]?.desc}
+        </p>
+      </div>
+
+      {/* Core Info */}
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-5">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-bold text-gray-800">预约信息</h3>
+          <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColor(d.status)}`}>
+            {statusLabel(d.status)}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 text-sm">
+          <div>
+            <span className="text-gray-400">预约日期</span>
+            <p className="font-medium text-gray-700">{d.scheduled_date}</p>
+          </div>
+          <div>
+            <span className="text-gray-400">时段</span>
+            <p className="font-medium text-gray-700">{d.period === "AM" ? "上午" : "下午"}</p>
+          </div>
+          <div>
+            <span className="text-gray-400">科室</span>
+            <p className="font-medium text-gray-700">{d.department?.name || "-"}</p>
+          </div>
+          <div>
+            <span className="text-gray-400">创建时间</span>
+            <p className="font-medium text-gray-700">
+              {d.created_at ? new Date(d.created_at).toLocaleDateString("zh-CN") : "-"}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Doctor Info */}
+      {d.doctor && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-5">
+          <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide mb-3">主治医生</h3>
+          <Link
+            to={`/patient/doctors/${d.doctor_id}`}
+            className="flex items-center gap-4 hover:bg-gray-50 rounded-xl p-2 -m-2 transition-colors"
+          >
+            <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-blue-500 font-bold text-lg flex-shrink-0">
+              {d.doctor.user?.name?.[0]}
+            </div>
+            <div>
+              <p className="font-semibold text-gray-800">{d.doctor.user?.name}</p>
+              <p className="text-sm text-gray-500">{d.doctor.title}</p>
+            </div>
+          </Link>
+        </div>
+      )}
+
+      {/* Prescription */}
+      {d.prescription && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-5">
+          <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide mb-3">处方信息</h3>
+          <p className="text-gray-700 font-medium mb-2">诊断：{d.prescription.diagnosis}</p>
+          {d.prescription.medicines && d.prescription.medicines.length > 0 && (
+            <div className="space-y-1.5">
+              {d.prescription.medicines.map((m, i) => (
+                <div key={i} className="text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
+                  <span className="font-medium">{m.name}</span>
+                  <span className="mx-2 text-gray-300">|</span>
+                  {m.dosage} · {m.frequency}
+                </div>
+              ))}
+            </div>
+          )}
+          {d.prescription.notes && (
+            <p className="text-sm text-gray-500 mt-3 bg-yellow-50 rounded-lg px-3 py-2">
+              📝 {d.prescription.notes}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* AI Review Info */}
+      {d.block_count > 0 && (
+        <div className="bg-red-50 rounded-2xl border border-red-100 p-4 mb-5">
+          <p className="text-sm text-red-700">
+            ⚠️ AI 处方审核已驳回 {d.block_count} 次，请等待医生重新开方
+          </p>
+        </div>
+      )}
+
+      {/* Actions */}
+      <div className="flex gap-3">
+        {d.status === "CONFIRMED" && (
+          <button
+            onClick={cancel}
+            className="flex-1 border border-red-200 text-red-600 py-3 rounded-xl text-sm font-medium hover:bg-red-50 transition-colors"
+          >
+            取消预约
+          </button>
+        )}
+        <Link
+          to="/patient/departments"
+          className="flex-1 text-center bg-blue-600 text-white py-3 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
+        >
+          继续预约
+        </Link>
+      </div>
+    </div>
+  );
+}

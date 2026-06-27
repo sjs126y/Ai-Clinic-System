@@ -107,9 +107,7 @@ async def list_schedules(
     if date_to:
         stmt = stmt.where(Schedule.date <= date_to)
     elif days > 0:
-        stmt = stmt.where(
-            Schedule.date <= _dt.date.today() + _dt.timedelta(days=days)
-        )
+        stmt = stmt.where(Schedule.date <= _dt.date.today() + _dt.timedelta(days=days))
     stmt = stmt.order_by(Schedule.date, Schedule.period)
     result = await db.execute(stmt)
     schedules = result.scalars().all()
@@ -151,23 +149,29 @@ async def create_appointment(
         AppointmentStatus.DISPENSING,
     ]
     existing_active = await db.execute(
-        select(Appointment).where(
+        select(Appointment)
+        .where(
             Appointment.patient_id == actual_patient_id,
             Appointment.doctor_id == req.doctor_id,
             Appointment.status.in_(active_statuses),
-        ).limit(1)
+        )
+        .limit(1)
     )
     if existing_active.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="您已有该医生的进行中预约，请先完成后再预约")
+        raise HTTPException(
+            status_code=409, detail="您已有该医生的进行中预约，请先完成后再预约"
+        )
 
     # 检查是否已预约相同时段
     existing_slot = await db.execute(
-        select(Appointment).where(
+        select(Appointment)
+        .where(
             Appointment.patient_id == actual_patient_id,
             Appointment.scheduled_date == req.scheduled_date,
             Appointment.period == req.period,
             Appointment.status.in_(active_statuses),
-        ).limit(1)
+        )
+        .limit(1)
     )
     if existing_slot.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="您已预约该时段，请选择其他时间")
@@ -383,7 +387,9 @@ async def start_triage(
     result = await adapter.run(
         user_id=user.id,
         message=message,
-        profile_json=user.profile_json if not await adapter.memory.load(str(user.id)) else None,
+        profile_json=user.profile_json
+        if not await adapter.memory.load(str(user.id))
+        else None,
     )
     # 卡片数据写入对话历史，刷新不丢失（含 dept_id 供前端直用）
     if result.get("type") == "complete":
@@ -392,13 +398,18 @@ async def start_triage(
         dept_name = card_data.get("recommended_department", "")
         if dept_name:
             from app.models.department import Department
+
             async with async_session() as s:
-                q = await s.execute(select(Department).where(Department.name == dept_name))
+                q = await s.execute(
+                    select(Department).where(Department.name == dept_name)
+                )
                 dept = q.scalar_one_or_none()
                 if dept:
                     card_data["dept_id"] = dept.id
         history = await adapter.memory.load(str(user.id))
-        history.append({"role": "system", "card": json.dumps(card_data, ensure_ascii=False)})
+        history.append(
+            {"role": "system", "card": json.dumps(card_data, ensure_ascii=False)}
+        )
         await adapter.memory.save(str(user.id), history)
     return result
 
@@ -425,3 +436,21 @@ async def save_triage_profile(
         user.gender = profile["gender"]
     await db.commit()
     return {"status": "ok", "profile": profile}
+
+
+# ─── 药品搜索 ───
+
+
+@router.get("/medicines")
+async def search_medicines(
+    search: str = "",
+    category: str = "",
+    user: User = Depends(get_current_user),
+):
+    """搜索药品名（从 Redis 缓存取，毫秒级响应）"""
+    if not _main.redis:
+        raise HTTPException(status_code=503, detail="Redis 不可用")
+    from app.cache import search_medicines as search_cache
+
+    results = await search_cache(_main.redis, query=search, category=category)
+    return results

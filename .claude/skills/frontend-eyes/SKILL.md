@@ -1,45 +1,91 @@
 ---
-name: frontend-eyes
-description: 前端可视化调试 — Playwright 截图 + Mimo vision 模型描述 UI 状态, 用于诊断布局、交互和 console 错误
+name: vision
+description: 前端可视化 + 通用识图 — 截图/本地图片 → Mimo vision 模型描述，支持元素审查、移动端、前后对比、前端审计
 ---
 
-# 前端可视化诊断
+# 视觉识别
 
-用 Playwright 打开页面、截图、读 console、调用 Mimo vision 模型描述页面 UI 状态。适用于非 vision 模型（如 DeepSeek v4pro）需要"看"前端时。
+调用 Mimo vision 模型（mimo-v2.5），看截图或图片并返回中文描述。补 non-vision 模型（DeepSeek）的短板。
 
-## 触发场景
-
-- 用户说"帮我看看前端""打开浏览器""截个图看看"
-- 前端报错但不清楚 UI 实际效果
-- 改完前端代码想验证渲染结果
-
-## 工具
+## 模式速查
 
 ```bash
-uv run python ~/.claude/scripts/eyes.py "<url>" [--wait 2000] [--viewport 1440x900]
+# 通用识图
+eyes.py --image ~/screenshot.png
+eyes.py --image ~/photo.png --prompt "图中有什么文字？翻译出来"
+
+# 前端 — 快速看页面
+eyes.py http://127.0.0.1:5173/#/login
+
+# 前端 — 审查模式（布局/可读性/对比度/溢出）
+eyes.py http://127.0.0.1:5173/#/admin/dashboard --audit
+
+# 前端 — 截取单个组件
+eyes.py http://127.0.0.1:5173/#/patient/appointments --selector ".appointment-card"
+
+# 前端 — 移动端视口
+eyes.py http://127.0.0.1:5173/#/patient/departments --mobile
+
+# 前端 — 修复前后对比
+eyes.py http://127.0.0.1:5173/#/admin/departments --compare http://127.0.0.1:5173/#/admin/departments-old
+
+# 自定义提示词
+eyes.py http://127.0.0.1:5173/ --prompt "这个弹窗的关闭按钮在什么位置？是否可见？"
 ```
 
-参数：
-- `url`: 完整页面地址（必填），前端默认 `http://127.0.0.1:5174`
-- `--wait`: 加载后等待 ms（默认 1500）
-- `--viewport`: 视口大小（默认 1440x900）
+## 参数
+
+| 参数 | 说明 | 示例 |
+|------|------|------|
+| `url` | 页面地址（URL 模式） | `http://127.0.0.1:5173` |
+| `--image` / `-i` | 本地图片路径 | `~/Desktop/shot.png` |
+| `--audit` / `-a` | 前端全面审查（布局/文字/按钮/对比度） | — |
+| `--selector` / `-s` | CSS 选择器，只截匹配元素 | `.card`, `#modal` |
+| `--compare` / `-c` | 对比 URL（修复前后） | 另一个页面地址 |
+| `--mobile` / `-m` | iPhone 14 视口 390×844 | — |
+| `--prompt` / `-p` | 自定义提示词 | `"这个按钮有文字吗？"` |
+| `--wait` | 加载后等待 ms | `3000` |
+| `--viewport` | 视口 WxH | `1920x1080` |
 
 ## 返回内容
 
-1. Mimo vision 模型的中文页面描述（布局、按钮、异常）
-2. Console 日志（error/warn/debug）
-3. 页面正文文字（前 1500 字）
+**URL 模式:**
+1. Mimo 中文页面描述（根据模式切换 prompt）
+2. Console 错误/警告（只显示 error/warn）
+3. Network HTTP 4xx/5xx 错误统计
+4. 页面文本（前 25 行）
 
-## 使用流程
+**本地图片模式:**
+1. Mimo 中文图片描述
 
-1. 确保服务和前端都在运行（curl 验证 health + port）
-2. 调 eyes.py → 拿到描述
-3. 根据描述判断是否需要修代码
-4. 修完后再跑一次验证
+## 典型工作流
 
-## 注意事项
+### 改完代码验证效果
+```bash
+# 1. 开页面看看
+eyes.py http://127.0.0.1:5173/#/patient/appointments
+# 2. 如果描述发现布局问题 → 修代码
+# 3. 重跑验证
+eyes.py http://127.0.0.1:5173/#/patient/appointments
+```
 
-- 页面需要登录时，用 Playwright 先填表单登录
-- Mimo API key 和模型在 `~/.claude/scripts/eyes.py` 里
-- Playwright Chromium 已预装
-- 记得用 `127.0.0.1` 不用 `localhost`（避免 IPv6 解析问题）
+### 修复前后对比
+```bash
+eyes.py http://127.0.0.1:5173/#/admin/departments --compare http://staging:5173/#/admin/departments
+```
+
+### PR 审查 — 前端审计
+```bash
+eyes.py http://127.0.0.1:5173/#/doctor/dashboard --audit
+```
+
+## 脚本路径
+
+`~/.claude/scripts/eyes.py` — 调用 Mimo API（api.xiaomimimo.com），需要网络。
+
+## 要求
+
+- Playwright Chromium（URL 模式需要，已预装）
+- 运行命令用的 Python 环境需要 `httpx` 和 `playwright`
+- Mimo API key 已内置在脚本中
+- 用 `127.0.0.1` 不用 `localhost`（避免 IPv6）

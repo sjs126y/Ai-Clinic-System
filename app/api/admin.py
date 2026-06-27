@@ -100,7 +100,9 @@ async def delete_department(
     if not dept:
         raise HTTPException(status_code=404, detail="科室不存在")
     # 检查科室下是否有医生
-    docs = await db.execute(select(DoctorModel).where(DoctorModel.department_id == dept_id))
+    docs = await db.execute(
+        select(DoctorModel).where(DoctorModel.department_id == dept_id)
+    )
     if docs.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="科室下有医生，无法删除")
     await db.delete(dept)

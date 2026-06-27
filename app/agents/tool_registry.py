@@ -11,7 +11,9 @@ class ToolRegistry:
     """管理工具 schema 和 handler 的注册与分发"""
 
     def __init__(self):
-        self._tools: dict[str, dict[str, Any]] = {}  # name → {schema, handler, stops_loop}
+        self._tools: dict[
+            str, dict[str, Any]
+        ] = {}  # name → {schema, handler, stops_loop}
 
     def register(
         self,

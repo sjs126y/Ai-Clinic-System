@@ -5,6 +5,7 @@ import Login from "./pages/Login";
 import PatientDepartments from "./pages/patient/Departments";
 import PatientDoctors from "./pages/patient/DoctorList";
 import PatientAppointments from "./pages/patient/Appointments";
+import PatientAppointmentDetail from "./pages/patient/AppointmentDetail";
 import PatientTriage from "./pages/patient/Triage";
 import PatientDoctorDetail from "./pages/patient/DoctorDetail";
 import DoctorDashboard from "./pages/doctor/Dashboard";
@@ -33,6 +34,7 @@ function AppRoutes() {
       <Route element={<Layout />}>
         <Route path="/patient/departments" element={<ProtectedRoute role="patient"><PatientDepartments /></ProtectedRoute>} />
         <Route path="/patient/doctors" element={<ProtectedRoute role="patient"><PatientDoctors /></ProtectedRoute>} />
+        <Route path="/patient/appointments/:id" element={<ProtectedRoute role="patient"><PatientAppointmentDetail /></ProtectedRoute>} />
         <Route path="/patient/appointments" element={<ProtectedRoute role="patient"><PatientAppointments /></ProtectedRoute>} />
         <Route path="/patient/triage" element={<ProtectedRoute role="patient"><PatientTriage /></ProtectedRoute>} />
         <Route path="/patient/doctors/:id" element={<ProtectedRoute role="patient"><PatientDoctorDetail /></ProtectedRoute>} />

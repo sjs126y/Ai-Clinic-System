@@ -54,27 +54,29 @@ resp = httpx.post(
     json={
         "model": MIMO_MODEL,
         "max_tokens": 1024,
-        "messages": [{
-            "role": "user",
-            "content": [
-                {
-                    "type": "image",
-                    "source": {
-                        "type": "base64",
-                        "media_type": "image/png",
-                        "data": img_b64,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": "image/png",
+                            "data": img_b64,
+                        },
                     },
-                },
-                {
-                    "type": "text",
-                    "text": (
-                        "请用中文简要描述这个页面的 UI 状态、布局问题、可见内容。\n"
-                        "重点关注：按钮是否完整、文字是否截断、元素是否对齐、异常空白。\n"
-                        "不要评价设计好坏，只描述客观状态。"
-                    ),
-                },
-            ],
-        }],
+                    {
+                        "type": "text",
+                        "text": (
+                            "请用中文简要描述这个页面的 UI 状态、布局问题、可见内容。\n"
+                            "重点关注：按钮是否完整、文字是否截断、元素是否对齐、异常空白。\n"
+                            "不要评价设计好坏，只描述客观状态。"
+                        ),
+                    },
+                ],
+            }
+        ],
     },
     timeout=45,
 )
@@ -91,7 +93,9 @@ elif isinstance(content, list) and content:
 elif "choices" in data:
     text = data["choices"][0]["message"]["content"]
 else:
-    print("Unknown format:", json.dumps(data, ensure_ascii=False)[:1000], file=_sys.stderr)
+    print(
+        "Unknown format:", json.dumps(data, ensure_ascii=False)[:1000], file=_sys.stderr
+    )
     text = json.dumps(data, ensure_ascii=False)
 
 print("--- 页面描述 ---")

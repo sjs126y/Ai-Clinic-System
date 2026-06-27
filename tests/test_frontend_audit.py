@@ -31,7 +31,10 @@ async def page(browser: Browser):
     ctx = await browser.new_context(viewport={"width": 1440, "height": 900})
     pg = await ctx.new_page()
     errors: list[str] = []
-    pg.on("console", lambda m: errors.append(f"[{m.type}] {m.text}") if m.type == "error" else None)
+    pg.on(
+        "console",
+        lambda m: errors.append(f"[{m.type}] {m.text}") if m.type == "error" else None,
+    )
     pg.on("pageerror", lambda e: errors.append(f"[PAGE] {e.message}"))
     yield pg
     await ctx.close()
@@ -64,7 +67,16 @@ async def test_01_login_and_departments(page: Page):
     await page.wait_for_timeout(500)
 
     body = await page.locator("body").inner_text()
-    depts = ["心内科", "神经内科", "消化内科", "呼吸内科", "骨科", "儿科", "皮肤科", "眼科"]
+    depts = [
+        "心内科",
+        "神经内科",
+        "消化内科",
+        "呼吸内科",
+        "骨科",
+        "儿科",
+        "皮肤科",
+        "眼科",
+    ]
     found = [d for d in depts if d in body]
     assert len(found) >= 8, f"Only {len(found)}/8 departments visible"
     finding("OK", "Departments", f"All {len(found)}/8 departments visible")
@@ -77,7 +89,7 @@ async def test_02_doctor_list_and_schedules(page: Page):
     await page.goto(f"{BASE}/#/patient/departments", wait_until="networkidle")
 
     # 点心内科
-    await page.locator('text=心内科').first.click()
+    await page.locator("text=心内科").first.click()
     await page.wait_for_timeout(4000)  # 等排班查询
 
     body = await page.locator("body").inner_text()
@@ -91,7 +103,9 @@ async def test_02_doctor_list_and_schedules(page: Page):
 async def test_03_appointment_booking(page: Page):
     """预约按钮 → href带参数 → 点进去显示时段"""
     await login(page)
-    await page.goto(f"{BASE}/#/patient/doctors?dept=33&name=心内科", wait_until="networkidle")
+    await page.goto(
+        f"{BASE}/#/patient/doctors?dept=33&name=心内科", wait_until="networkidle"
+    )
     await page.wait_for_timeout(4000)
 
     # 点击第一个蓝色的"预约"按钮（不是导航栏的"我的预约"）
@@ -117,7 +131,9 @@ async def test_04_duplicate_booking_error(page: Page):
     await login(page)
 
     # 找一个有可约时段的医生
-    await page.goto(f"{BASE}/#/patient/doctors?dept=33&name=心内科", wait_until="networkidle")
+    await page.goto(
+        f"{BASE}/#/patient/doctors?dept=33&name=心内科", wait_until="networkidle"
+    )
     await page.wait_for_timeout(4000)
     book = page.locator('a.bg-blue-600:has-text("预约")').first
     if await book.count() == 0:
@@ -170,12 +186,17 @@ async def test_06_triage_card_complete(page: Page):
 
     # Clear old history via API
     import httpx
+
     async with httpx.AsyncClient(timeout=30) as c:
-        r = await c.post("http://127.0.0.1:8002/api/auth/login",
-                         json={"email": "patient@clinic.ai", "password": "123456"})
+        r = await c.post(
+            "http://127.0.0.1:8002/api/auth/login",
+            json={"email": "patient@clinic.ai", "password": "123456"},
+        )
         token = r.json()["access_token"]
-        await c.delete("http://127.0.0.1:8002/api/patient/triage/history",
-                       headers={"Authorization": f"Bearer {token}"})
+        await c.delete(
+            "http://127.0.0.1:8002/api/patient/triage/history",
+            headers={"Authorization": f"Bearer {token}"},
+        )
 
     await page.goto(f"{BASE}/#/patient/triage", wait_until="networkidle")
     await page.wait_for_timeout(1000)
@@ -186,7 +207,16 @@ async def test_06_triage_card_complete(page: Page):
         await page.wait_for_timeout(500)
 
     # 更多轮次确保 AI 收集足够信息完成预问诊
-    conv = ["膝盖疼", "运动后加重", "3天了", "没有肿胀", "没有", "没病史", "没吃药", "好的可以预约"]
+    conv = [
+        "膝盖疼",
+        "运动后加重",
+        "3天了",
+        "没有肿胀",
+        "没有",
+        "没病史",
+        "没吃药",
+        "好的可以预约",
+    ]
     card_seen = False
     for msg in conv:
         inp = page.locator('input[placeholder="输入您的回答..."]')
@@ -217,7 +247,9 @@ async def test_07_triage_card_persists(page: Page):
 
     body = await page.locator("body").inner_text()
     if "进入" not in body:
-        finding("WARN", "TriagePersist", "No card to persist — triage was not completed")
+        finding(
+            "WARN", "TriagePersist", "No card to persist — triage was not completed"
+        )
         return
 
     # Refresh
@@ -252,7 +284,9 @@ async def test_08_card_link_works(page: Page):
 async def test_09_doctor_detail_page(page: Page):
     """点医生名 → 跳转详情页 → 显示专长/标签/排班/预约按钮"""
     await login(page)
-    await page.goto(f"{BASE}/#/patient/doctors?dept=33&name=心内科", wait_until="networkidle")
+    await page.goto(
+        f"{BASE}/#/patient/doctors?dept=33&name=心内科", wait_until="networkidle"
+    )
     await page.wait_for_timeout(3000)
 
     # 点医生名

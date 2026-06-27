@@ -26,7 +26,14 @@ async def page(browser: Browser):
     context = await browser.new_context(viewport={"width": 1440, "height": 900})
     pg = await context.new_page()
     pg.errors: list[str] = []
-    pg.on("console", lambda msg: pg.errors.append(f"[{msg.type}] {msg.text}") if msg.type == "error" else None)
+    pg.on(
+        "console",
+        lambda msg: (
+            pg.errors.append(f"[{msg.type}] {msg.text}")
+            if msg.type == "error"
+            else None
+        ),
+    )
     pg.on("pageerror", lambda err: pg.errors.append(f"[PAGE] {err.message}"))
     yield pg
     await context.close()
@@ -35,6 +42,7 @@ async def page(browser: Browser):
 # ══════════════════════════════════════
 # 患者注册+登录
 # ══════════════════════════════════════
+
 
 @pytest.mark.asyncio
 async def test_patient_register_and_login(page: Page):
@@ -66,6 +74,7 @@ async def test_patient_register_and_login(page: Page):
 # 科室列表 + 医生列表 + 排班 + 预约完整流程
 # ══════════════════════════════════════
 
+
 @pytest.mark.asyncio
 async def test_browse_departments(page: Page):
     """科室列表显示 8 个科室，可点击进入"""
@@ -76,7 +85,16 @@ async def test_browse_departments(page: Page):
     await page.wait_for_timeout(500)
 
     body = await page.locator("body").inner_text()
-    expected = ["心内科", "神经内科", "消化内科", "呼吸内科", "骨科", "儿科", "皮肤科", "眼科"]
+    expected = [
+        "心内科",
+        "神经内科",
+        "消化内科",
+        "呼吸内科",
+        "骨科",
+        "儿科",
+        "皮肤科",
+        "眼科",
+    ]
     found = [d for d in expected if d in body]
     assert len(found) >= 6, f"Only {len(found)} departments found: {found}"
     print(f"  Departments: {len(found)}/8 found")
@@ -86,7 +104,7 @@ async def test_browse_departments(page: Page):
     print("  No test data leak")
 
     # 点击心内科应该跳转到医生列表
-    dept_link = page.locator('text=心内科').first
+    dept_link = page.locator("text=心内科").first
     if await dept_link.count() > 0:
         await dept_link.click()
         await page.wait_for_timeout(800)
@@ -99,7 +117,9 @@ async def test_doctor_list_with_schedules(page: Page):
     """医生列表显示姓名/职称/专长/排班信息/预约按钮"""
     await _login_patient(page)
 
-    await page.goto(f"{BASE}/#/patient/doctors?department_id=1", wait_until="networkidle")
+    await page.goto(
+        f"{BASE}/#/patient/doctors?department_id=1", wait_until="networkidle"
+    )
     await page.wait_for_timeout(3000)  # Wait for async schedule fetch
 
     body = await page.locator("body").inner_text()
@@ -110,7 +130,9 @@ async def test_doctor_list_with_schedules(page: Page):
     print("  Doctor name + title: OK")
 
     # 应有排班日期或"暂无排班"
-    has_schedule = "排班" in body or "2026" in body or "暂无" in body or "暂不可约" in body
+    has_schedule = (
+        "排班" in body or "2026" in body or "暂无" in body or "暂不可约" in body
+    )
     assert has_schedule, f"No schedule info. Body: {body[:200]}"
     print("  Schedule/availability info: OK")
 
@@ -126,7 +148,9 @@ async def test_appointment_flow(page: Page):
     await _login_patient(page)
 
     # 找心内科医生
-    await page.goto(f"{BASE}/#/patient/doctors?department_id=1", wait_until="networkidle")
+    await page.goto(
+        f"{BASE}/#/patient/doctors?department_id=1", wait_until="networkidle"
+    )
     await page.wait_for_timeout(500)
 
     # 点第一个有"预约"按钮的
@@ -141,7 +165,9 @@ async def test_appointment_flow(page: Page):
 
     # 应该在时段选择页或预约确认
     body = await page.locator("body").inner_text()
-    assert "时段" in body or "上午" in body or "下午" in body or "预约成功" in body, f"Not on scheduling page: {body[:100]}"
+    assert "时段" in body or "上午" in body or "下午" in body or "预约成功" in body, (
+        f"Not on scheduling page: {body[:100]}"
+    )
 
     # 选第一个可用时段
     slot = page.locator('button:has-text("余")').first
@@ -181,6 +207,7 @@ async def test_appointment_list_shows_doctor_info(page: Page):
 # AI 预问诊
 # ══════════════════════════════════════
 
+
 @pytest.mark.asyncio
 async def test_triage_conversation(page: Page):
     """AI 预问诊：发送症状 → 收到追问 → 继续回答"""
@@ -193,7 +220,7 @@ async def test_triage_conversation(page: Page):
     print(f"  Triage initial ({len(body)} chars)")
 
     # 找输入框
-    inp = page.locator('input, textarea').first
+    inp = page.locator("input, textarea").first
     if await inp.count() == 0:
         print("  No input field — skipping")
         return
@@ -218,7 +245,15 @@ async def test_triage_conversation(page: Page):
             print(f"    {line.strip()[:120]}")
 
     # 应该有 Agent 的追问或推荐卡片
-    has_response = "时长" in body or "多久" in body or "症状" in body or "推荐" in body or "科室" in body or "紧急" in body or "预约" in body
+    has_response = (
+        "时长" in body
+        or "多久" in body
+        or "症状" in body
+        or "推荐" in body
+        or "科室" in body
+        or "紧急" in body
+        or "预约" in body
+    )
     assert has_response, f"Agent should respond. Body: {body[:300]}"
     print("  Agent responded: OK")
 
@@ -226,6 +261,7 @@ async def test_triage_conversation(page: Page):
 # ══════════════════════════════════════
 # 医生端
 # ══════════════════════════════════════
+
 
 @pytest.mark.asyncio
 async def test_doctor_dashboard(page: Page):
@@ -254,6 +290,7 @@ async def test_doctor_dashboard(page: Page):
 # 管理端
 # ══════════════════════════════════════
 
+
 @pytest.mark.asyncio
 async def test_admin_dashboard(page: Page):
     """管理端 → 统计 + 科室/医生管理"""
@@ -280,6 +317,7 @@ async def test_admin_dashboard(page: Page):
 # ══════════════════════════════════════
 # 辅助函数
 # ══════════════════════════════════════
+
 
 async def _login_patient(page: Page):
     """确保患者已登录"""
