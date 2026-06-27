@@ -279,7 +279,7 @@ export default function PrescriptionForm() {
       {/* Order Items */}
       <div className="space-y-3">
         {items.map((item, i) => (
-          <OrdItemCard key={i} index={i} item={item} onUpdate={update} onRemove={remove} canRemove={items.length > 1} />
+          <OrdItemCard key={`${i}-${item.type}`} index={i} item={item} onUpdate={update} onRemove={remove} canRemove={items.length > 1} />
         ))}
       </div>
 
