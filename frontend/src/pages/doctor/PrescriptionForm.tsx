@@ -213,14 +213,14 @@ export default function PrescriptionForm() {
 
   const submit = async () => {
     if (!diagnosis.trim()) { setError("请填写诊断"); return; }
+    const validItems = items.filter(i => i.drug_name.trim());
+    if (validItems.length === 0) { setError("请至少添加一条医嘱（药品/检查/治疗等）"); return; }
     setLoading(true); setError("");
     try {
       const body: any = {
         appointment_id: Number(apptId),
         diagnosis, chief_complaint: chiefComplaint, physical_exam: physicalExam, notes,
-        items: items
-          .filter(i => i.drug_name.trim())
-          .map(i => ({
+        items: validItems.map(i => ({
             drug_name: i.drug_name,
             dosage: i.dosage, frequency: i.frequency, duration: i.duration || null,
             type: i.type,

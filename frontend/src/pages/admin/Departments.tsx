@@ -26,7 +26,8 @@ export default function Departments() {
   };
 
   const save = async () => {
-    if (!name.trim()) return;
+    if (!name.trim()) { setMsg("科室名称不能为空"); return; }
+    setMsg("");
     try {
       if (editId) {
         await adminApi.updateDepartment(editId, { name, description: desc });
@@ -63,7 +64,7 @@ export default function Departments() {
       </div>
 
       {msg && (
-        <div className="bg-green-50 text-green-700 px-4 py-3 rounded-xl text-sm mb-4">{msg}</div>
+        <div className={`px-4 py-3 rounded-xl text-sm mb-4 ${msg.includes("失败") || msg.includes("不能为空") ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}>{msg}</div>
       )}
 
       {/* Form modal */}
