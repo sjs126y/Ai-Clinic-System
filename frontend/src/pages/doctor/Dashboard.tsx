@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { doctorApi } from "../../api/doctor";
 import { statusLabel, statusColor } from "../../components/StatusBadge";
 import Loading from "../../components/Loading";
@@ -21,6 +21,7 @@ export default function Dashboard() {
   const [msg, setMsg] = useState("");
   const [filter, setFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const nav = useNavigate();
 
   const load = () => {
     setLoading(true);
@@ -148,7 +149,12 @@ export default function Dashboard() {
                 <div className="flex gap-2 flex-shrink-0 ml-3">
                   {a.status === "CONFIRMED" && (
                     <button
-                      onClick={() => act(() => doctorApi.startConsultation(a.id), "开始看诊")}
+                      onClick={async () => {
+                        try {
+                          await doctorApi.startConsultation(a.id);
+                          nav(`/doctor/prescription/${a.id}`);
+                        } catch { setMsg("操作失败：开始看诊"); }
+                      }}
                       className="bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
                     >
                       开始看诊
