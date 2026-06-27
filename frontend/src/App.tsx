@@ -36,6 +36,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={!loading && user ? <Navigate to="/" /> : <Login />} />
       <Route element={<Layout />}>
+        <Route path="/" element={<Navigate to={user?.role === "patient" ? "/patient/departments" : user?.role === "doctor" ? "/doctor/dashboard" : "/admin/dashboard"} />} />
         <Route path="/patient/departments" element={<ProtectedRoute role="patient"><PatientDepartments /></ProtectedRoute>} />
         <Route path="/patient/doctors" element={<ProtectedRoute role="patient"><PatientDoctors /></ProtectedRoute>} />
         <Route path="/patient/appointments/:id" element={<ProtectedRoute role="patient"><PatientAppointmentDetail /></ProtectedRoute>} />
