@@ -40,4 +40,8 @@ export const patientApi = {
   clearTriageHistory: () => api.delete("/patient/triage/history"),
   searchMedicines: (params?: { search?: string; category?: string }) =>
     api.get("/patient/medicines", { params }),
+  createPayment: (data: { appointment_id: number; type: string }) =>
+    api.post("/payment/create", data),
+  getPayment: (paymentId: number) =>
+    api.get(`/payment/${paymentId}`),
 };

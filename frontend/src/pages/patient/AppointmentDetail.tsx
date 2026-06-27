@@ -76,6 +76,22 @@ export default function AppointmentDetail() {
     } catch { setError("取药确认失败"); }
   };
 
+  const pay = async (type: string) => {
+    if (!detail) return;
+    try {
+      const r = await patientApi.createPayment({ appointment_id: detail.id, type });
+      const p = r.data;
+      const params = new URLSearchParams({
+        trade_no: p.trade_no,
+        amount: String(p.amount),
+        subject: type === "registration" ? "挂号费" : "药费",
+      });
+      navigate(`/patient/payment/${p.id}?${params.toString()}`);
+    } catch (e: any) {
+      setError(e?.response?.data?.detail || "创建支付失败");
+    }
+  };
+
   if (loading) return <Loading />;
   if (error || !detail) {
     return (
@@ -272,7 +288,33 @@ export default function AppointmentDetail() {
       )}
 
       {/* Actions */}
-      <div className="flex gap-3">
+      <div className="flex gap-3 flex-wrap">
+        {/* 支付挂号费 — PENDING 状态 */}
+        {d.status === "PENDING" && (
+          <button
+            onClick={() => pay("registration")}
+            className="flex-1 bg-orange-600 text-white py-4 rounded-xl text-sm font-medium hover:bg-orange-700 transition-colors shadow-sm"
+          >
+            💳 支付挂号费 ¥10.00
+          </button>
+        )}
+        {/* 支付药费 — DISPENSING 状态 */}
+        {d.status === "DISPENSING" && (
+          <>
+            <button
+              onClick={() => pay("medicine")}
+              className="flex-1 bg-orange-600 text-white py-4 rounded-xl text-sm font-medium hover:bg-orange-700 transition-colors shadow-sm"
+            >
+              💳 支付药费
+            </button>
+            <button
+              onClick={pickup}
+              className="flex-1 bg-green-600 text-white py-4 rounded-xl text-sm font-medium hover:bg-green-700 transition-colors shadow-sm"
+            >
+              ✅ 确认已取药
+            </button>
+          </>
+        )}
         {d.status === "RECOVERY" && (
           <Link
             to={`/patient/triage?message=复诊`}
@@ -280,14 +322,6 @@ export default function AppointmentDetail() {
           >
             🔄 一键复诊
           </Link>
-        )}
-        {d.status === "DISPENSING" && (
-          <button
-            onClick={pickup}
-            className="flex-1 bg-green-600 text-white py-4 rounded-xl text-sm font-medium hover:bg-green-700 transition-colors shadow-sm"
-          >
-            ✅ 确认已取药
-          </button>
         )}
         {d.status === "CONFIRMED" && (
           <button

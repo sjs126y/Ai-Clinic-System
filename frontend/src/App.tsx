@@ -19,6 +19,7 @@ import AdminDoctors from "./pages/admin/Doctors";
 import AdminEscalations from "./pages/admin/Escalations";
 import AdminRag from "./pages/admin/RagManagement";
 import AdminOrderItems from "./pages/admin/OrderItems";
+import PatientPayment from "./pages/patient/PaymentPage";
 import NotFound from "./pages/NotFound";
 import ErrorBoundary from "./components/ErrorBoundary";
 
@@ -44,6 +45,7 @@ function AppRoutes() {
         <Route path="/patient/appointments" element={<ProtectedRoute role="patient"><PatientAppointments /></ProtectedRoute>} />
         <Route path="/patient/triage" element={<ProtectedRoute role="patient"><PatientTriage /></ProtectedRoute>} />
         <Route path="/patient/doctors/:id" element={<ProtectedRoute role="patient"><PatientDoctorDetail /></ProtectedRoute>} />
+        <Route path="/patient/payment/:paymentId" element={<ProtectedRoute role="patient"><PatientPayment /></ProtectedRoute>} />
         <Route path="/doctor/dashboard" element={<ProtectedRoute role="doctor"><DoctorDashboard /></ProtectedRoute>} />
         <Route path="/doctor/prescription/:apptId" element={<ProtectedRoute role="doctor"><DoctorPrescription /></ProtectedRoute>} />
         <Route path="/doctor/review/:prescriptionId" element={<ProtectedRoute role="doctor"><DoctorReview /></ProtectedRoute>} />

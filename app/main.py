@@ -55,11 +55,13 @@ from app.api.auth import router as auth_router  # noqa: E402
 from app.api.patient import router as patient_router  # noqa: E402
 from app.api.doctor import router as doctor_router  # noqa: E402
 from app.api.admin import router as admin_router  # noqa: E402
+from app.api.payment import router as payment_router  # noqa: E402
 
 app.include_router(auth_router)
 app.include_router(patient_router)
 app.include_router(doctor_router)
 app.include_router(admin_router)
+app.include_router(payment_router)
 
 
 if __name__ == "__main__":
