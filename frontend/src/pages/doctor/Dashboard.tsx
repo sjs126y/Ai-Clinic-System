@@ -44,12 +44,18 @@ export default function Dashboard() {
     return "bg-gray-100 text-gray-500";
   };
 
+  const filtered = appts.filter(a => {
+    if (filter && !(a.patient?.name || "").includes(filter)) return false;
+    if (statusFilter && a.status !== statusFilter) return false;
+    return true;
+  });
+
   return (
     <div className="max-w-4xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">今日看诊</h2>
-          <p className="text-sm text-gray-400 mt-1">共 {appts.length} 位患者</p>
+          <p className="text-sm text-gray-400 mt-1">共 {appts.length} 位患者{filtered.length !== appts.length ? `（筛选 ${filtered.length} 位）` : ""}</p>
         </div>
         <Link to="/doctor/schedules" className="text-blue-500 hover:text-blue-700 text-sm font-medium transition-colors">
           查看排班 →
@@ -85,13 +91,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {loading ? <Loading /> : (() => {
-        const filtered = appts.filter(a => {
-          if (filter && !(a.patient?.name || "").includes(filter)) return false;
-          if (statusFilter && a.status !== statusFilter) return false;
-          return true;
-        });
-        if (filtered.length === 0) return (
+      {loading ? <Loading /> : filtered.length === 0 ? (
         <div className="text-center py-20">
           <p className="text-4xl mb-3">📋</p>
           <p className="text-gray-400">暂无患者预约</p>
@@ -191,7 +191,7 @@ export default function Dashboard() {
             </div>
           ))}
         </div>
-      )})()}
+      )}
     </div>
   );
 }

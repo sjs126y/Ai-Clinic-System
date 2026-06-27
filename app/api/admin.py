@@ -189,6 +189,20 @@ async def delete_doctor(
     doctor = result.scalar_one_or_none()
     if not doctor:
         raise HTTPException(status_code=404, detail="医生不存在")
+    # 检查是否有进行中的预约
+    active_appt = await db.execute(
+        select(Appointment).where(
+            Appointment.doctor_id == doctor_id,
+            Appointment.status.in_([
+                AppointmentStatus.CONFIRMED,
+                AppointmentStatus.IN_CONSULTATION,
+                AppointmentStatus.PRESCRIPTION_REVIEW,
+                AppointmentStatus.DISPENSING,
+            ])
+        ).limit(1)
+    )
+    if active_appt.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="该医生有进行中的预约，无法删除。请先处理完所有预约后再删除")
     user_result = await db.execute(select(User).where(User.id == doctor.user_id))
     associated_user = user_result.scalar_one_or_none()
     await db.delete(doctor)
