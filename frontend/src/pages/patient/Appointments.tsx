@@ -130,20 +130,32 @@ export default function Appointments() {
                   </div>
                 </div>
                 {a.status === "PENDING" && (
-                  <button
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      try {
-                        const r = await patientApi.createPayment({ appointment_id: a.id, type: "registration" });
-                        const p = r.data;
-                        const params = new URLSearchParams({ trade_no: p.trade_no, amount: String(p.amount), subject: "挂号费" });
-                        navigate(`/patient/payment/${p.id}?${params.toString()}`);
-                      } catch (e: any) { setMsg(e?.response?.data?.detail || "创建支付失败"); }
-                    }}
-                    className="bg-orange-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex-shrink-0 ml-3"
-                  >
-                    💳 支付
-                  </button>
+                  <div className="flex gap-1 flex-shrink-0 ml-3">
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try { await patientApi.cancelAppointment(a.id); load(); }
+                        catch { setMsg("取消失败"); }
+                      }}
+                      className="text-gray-400 hover:text-red-500 text-xs px-2 py-1"
+                    >
+                      取消
+                    </button>
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          const r = await patientApi.createPayment({ appointment_id: a.id, type: "registration" });
+                          const p = r.data;
+                          const params = new URLSearchParams({ trade_no: p.trade_no, amount: String(p.amount), subject: "挂号费" });
+                          navigate(`/patient/payment/${p.id}?${params.toString()}`);
+                        } catch (e: any) { setMsg(e?.response?.data?.detail || "创建支付失败"); }
+                      }}
+                      className="bg-orange-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium"
+                    >
+                      💳 支付
+                    </button>
+                  </div>
                 )}
                 {a.status === "CONFIRMED" && (
                   <button
