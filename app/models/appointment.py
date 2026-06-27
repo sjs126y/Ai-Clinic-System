@@ -17,7 +17,7 @@ from app.database import Base
 
 
 class AppointmentStatus(str, enum.Enum):
-    PENDING = "PENDING"  # 待预约
+    PENDING = "PENDING"  # 待支付
     TRIAGE = "TRIAGE"  # AI 预问诊中
     CONFIRMED = "CONFIRMED"  # 已预约
     IN_CONSULTATION = "IN_CONSULTATION"  # 就诊中
@@ -25,6 +25,7 @@ class AppointmentStatus(str, enum.Enum):
     DISPENSING = "DISPENSING"  # 开药中
     DISPENSED = "DISPENSED"  # 已取药
     RECOVERY = "RECOVERY"  # AI 康复指导
+    CANCELLED = "CANCELLED"  # 已取消
 
 
 # 合法状态迁移

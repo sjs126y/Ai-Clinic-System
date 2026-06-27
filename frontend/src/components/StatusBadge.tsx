@@ -1,5 +1,6 @@
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待预约", color: "bg-gray-100 text-gray-600" },
+  PENDING: { label: "待支付", color: "bg-orange-100 text-orange-600" },
+  CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-400 line-through" },
   TRIAGE: { label: "AI 预问诊", color: "bg-purple-100 text-purple-600" },
   CONFIRMED: { label: "已预约", color: "bg-blue-100 text-blue-600" },
   IN_CONSULTATION: { label: "就诊中", color: "bg-yellow-100 text-yellow-600" },

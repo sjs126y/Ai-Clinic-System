@@ -232,7 +232,7 @@ async def cancel_appointment(
     if appt.status != AppointmentStatus.CONFIRMED:
         raise HTTPException(status_code=400, detail="仅已确认的预约可取消")
 
-    appt.status = AppointmentStatus.PENDING
+    appt.status = AppointmentStatus.CANCELLED
     # 退款挂号费
     from app.models.payment import Payment as PaymentModel, PaymentStatus, PaymentType
     from sqlalchemy import update

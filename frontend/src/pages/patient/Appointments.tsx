@@ -105,7 +105,7 @@ export default function Appointments() {
             </div>
           )}
           <div className="space-y-3">
-            {myAppts.map(a => (
+            {myAppts.filter(a => a.status !== "CANCELLED").map(a => (
               <div
                 key={a.id}
                 onClick={() => navigate(`/patient/appointments/${a.id}`)}
