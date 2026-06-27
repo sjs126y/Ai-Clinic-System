@@ -20,8 +20,9 @@ async def lifespan(app: FastAPI):  # type: ignore[arg-type]
         from app.cache import load_medicines_cache
 
         await load_medicines_cache(redis)
-    except Exception:
-        pass  # 数据库可能还未就绪，等 seed 时再加载
+        print("药品缓存已加载到 Redis")
+    except Exception as e:
+        print(f"缓存加载失败（数据库可能未就绪）: {e}")
     yield
     if redis:
         await redis.close()
