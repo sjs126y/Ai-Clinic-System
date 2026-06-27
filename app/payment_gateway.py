@@ -47,17 +47,19 @@ def verify_callback(trade_no: str, amount: int | None) -> bool:
     return True
 
 
-def calc_medicine_fee(items: list[dict]) -> int:
-    """按处方项计算药费（将来接真实定价系统）。
+async def calc_medicine_fee(items: list[dict]) -> int:
+    """按处方药品名查价格表计算药费"""
+    from app.database import async_session
+    from app.models.medicine import Medicine
+    from sqlalchemy import select
 
-    现在：药品 10 元/种，检查 20 元/项，治疗 15 元/项，其他 5 元。
-    """
-    price_map = {
-        "drug": 1000,
-        "exam": 2000,
-        "infusion": 1500,
-        "therapy": 1500,
-        "referral": 500,
-    }
-    total = sum(price_map.get(i.get("type", "drug"), 500) for i in items)
-    return total
+    drug_names = [i.get("drug_name", "") for i in items if i.get("drug_name")]
+    if not drug_names:
+        return 0
+
+    async with async_session() as db:
+        result = await db.execute(select(Medicine).where(Medicine.name.in_(drug_names)))
+        price_map = {m.name: m.price for m in result.scalars().all()}
+
+    total = sum(price_map.get(i.get("drug_name", ""), 500) for i in items)
+    return max(total, 100)  # 最低 ¥1

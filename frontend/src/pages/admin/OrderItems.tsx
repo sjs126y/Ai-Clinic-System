@@ -8,6 +8,7 @@ interface Medicine {
   category: string;
   common_dosage: string;
   common_frequency: string;
+  price: number;
   description: string;
 }
 
@@ -70,7 +71,7 @@ export default function OrderItems() {
   // Form
   const [editing, setEditing] = useState<Medicine | null>(null);
   const [itemType, setItemType] = useState("drug");
-  const [form, setForm] = useState({ name: "", category: "", common_dosage: "", common_frequency: "", description: "" });
+  const [form, setForm] = useState({ name: "", category: "", common_dosage: "", common_frequency: "", price: 0, description: "" });
 
   const load = () => {
     setLoading(true);
@@ -81,7 +82,7 @@ export default function OrderItems() {
   useEffect(load, [search]);
 
   const resetForm = () => {
-    setForm({ name: "", category: "", common_dosage: "", common_frequency: "", description: "" });
+    setForm({ name: "", category: "", common_dosage: "", common_frequency: "", price: 0, description: "" });
     setItemType("drug");
     setEditing(null);
   };
@@ -122,7 +123,7 @@ export default function OrderItems() {
   const edit = (m: Medicine) => {
     setEditing(m);
     setItemType(inferItemType(m));
-    setForm({ name: m.name, category: m.category, common_dosage: m.common_dosage, common_frequency: m.common_frequency, description: m.description });
+    setForm({ name: m.name, category: m.category, common_dosage: m.common_dosage, common_frequency: m.common_frequency, price: m.price || 0, description: m.description });
   };
 
   const filtered = filterType
@@ -194,6 +195,13 @@ export default function OrderItems() {
           ))}
           <input
             className="border border-gray-200 rounded-xl px-3 py-2 text-sm"
+            type="number"
+            placeholder="单价（分）"
+            value={form.price || 0}
+            onChange={e => setForm({ ...form, price: Number(e.target.value) || 0 })}
+          />
+          <input
+            className="border border-gray-200 rounded-xl px-3 py-2 text-sm"
             placeholder="描述（可选）"
             value={form.description}
             onChange={e => setForm({ ...form, description: e.target.value })}
@@ -232,6 +240,7 @@ export default function OrderItems() {
                 <th className="px-4 py-3 font-medium text-gray-500 w-16">类型</th>
                 <th className="px-4 py-3 font-medium text-gray-500">名称</th>
                 <th className="px-4 py-3 font-medium text-gray-500">分类</th>
+                <th className="px-4 py-3 font-medium text-gray-500">价格</th>
                 <th className="px-4 py-3 font-medium text-gray-500">字段1</th>
                 <th className="px-4 py-3 font-medium text-gray-500">字段2</th>
                 <th className="px-4 py-3 font-medium text-gray-500 w-24">操作</th>
@@ -245,6 +254,7 @@ export default function OrderItems() {
                     <td className="px-4 py-3"><span className={`text-xs px-2 py-0.5 rounded-full font-medium ${tt.badge}`}>{tt.icon} {tt.label}</span></td>
                     <td className="px-4 py-3 font-medium text-gray-700">{m.name}</td>
                     <td className="px-4 py-3 text-gray-500 text-xs">{m.category || "—"}</td>
+                    <td className="px-4 py-3 text-gray-500 text-xs">¥{(m.price / 100).toFixed(2)}</td>
                     <td className="px-4 py-3 text-gray-500 text-xs">{m.common_dosage || "—"}</td>
                     <td className="px-4 py-3 text-gray-500 text-xs">{m.common_frequency || "—"}</td>
                     <td className="px-4 py-3 flex gap-2">

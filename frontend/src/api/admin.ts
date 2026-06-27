@@ -19,8 +19,8 @@ export const adminApi = {
   uploadDocument: (path: string, drugs: string, severity: string) => api.post("/admin/rag/upload", null, { params: { path, drugs, severity } }),
   // Medicines
   getMedicines: (params?: { search?: string; category?: string }) => api.get("/admin/medicines", { params }),
-  addMedicine: (data: { name: string; category: string; common_dosage?: string; common_frequency?: string; description?: string }) => api.post("/admin/medicines", data),
-  updateMedicine: (id: number, data: { name?: string; category?: string; common_dosage?: string; common_frequency?: string; description?: string }) => api.put(`/admin/medicines/${id}`, data),
+  addMedicine: (data: { name: string; category: string; common_dosage?: string; common_frequency?: string; price?: number; description?: string }) => api.post("/admin/medicines", data),
+  updateMedicine: (id: number, data: { name?: string; category?: string; common_dosage?: string; common_frequency?: string; price?: number; description?: string }) => api.put(`/admin/medicines/${id}`, data),
   deleteMedicine: (id: number) => api.delete(`/admin/medicines/${id}`),
   getNotifications: () => api.get("/admin/notifications"),
   ackNotifications: () => api.post("/admin/notifications/ack"),

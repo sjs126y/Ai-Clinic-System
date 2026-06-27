@@ -98,6 +98,7 @@ class AddMedicineRequest(BaseModel):
     category: str
     common_dosage: str = ""
     common_frequency: str = ""
+    price: int = 0  # 分
     description: str = ""
 
 
@@ -106,6 +107,7 @@ class UpdateMedicineRequest(BaseModel):
     category: str | None = None
     common_dosage: str | None = None
     common_frequency: str | None = None
+    price: int | None = None  # 分
     description: str | None = None
 
 

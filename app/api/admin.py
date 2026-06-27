@@ -388,6 +388,7 @@ async def add_medicine(
         category=req.category,
         common_dosage=req.common_dosage,
         common_frequency=req.common_frequency,
+        price=req.price,
         description=req.description,
     )
     db.add(med)
@@ -425,6 +426,8 @@ async def update_medicine(
         med.common_dosage = req.common_dosage
     if req.common_frequency is not None:
         med.common_frequency = req.common_frequency
+    if req.price is not None:
+        med.price = req.price
     if req.description is not None:
         med.description = req.description
     await db.commit()

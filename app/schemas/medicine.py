@@ -7,6 +7,7 @@ class MedicineOut(BaseModel):
     category: str
     common_dosage: str
     common_frequency: str
+    price: int = 0  # 分
     description: str | None = None
 
     model_config = {"from_attributes": True}

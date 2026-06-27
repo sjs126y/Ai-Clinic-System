@@ -105,7 +105,7 @@ export default function Appointments() {
             </div>
           )}
           <div className="space-y-3">
-            {myAppts.filter(a => a.status !== "PENDING").map(a => (
+            {myAppts.map(a => (
               <div
                 key={a.id}
                 onClick={() => navigate(`/patient/appointments/${a.id}`)}
@@ -129,6 +129,22 @@ export default function Appointments() {
                     {a.block_count > 0 && <div className="text-xs text-red-500 mt-0.5">AI 驳回 {a.block_count} 次</div>}
                   </div>
                 </div>
+                {a.status === "PENDING" && (
+                  <button
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      try {
+                        const r = await patientApi.createPayment({ appointment_id: a.id, type: "registration" });
+                        const p = r.data;
+                        const params = new URLSearchParams({ trade_no: p.trade_no, amount: String(p.amount), subject: "挂号费" });
+                        navigate(`/patient/payment/${p.id}?${params.toString()}`);
+                      } catch (e: any) { setMsg(e?.response?.data?.detail || "创建支付失败"); }
+                    }}
+                    className="bg-orange-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex-shrink-0 ml-3"
+                  >
+                    💳 支付
+                  </button>
+                )}
                 {a.status === "CONFIRMED" && (
                   <button
                     onClick={async (e) => {

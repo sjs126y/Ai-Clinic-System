@@ -65,7 +65,7 @@ async def create_payment(
         items = [
             {"type": i.type, "drug_name": i.drug_name} for i in appt.prescription.items
         ]
-        amount = calc_medicine_fee(items)
+        amount = await calc_medicine_fee(items)
         ptype = PaymentType.MEDICINE
         subject = f"药费 - {len(items)}项"
     else:

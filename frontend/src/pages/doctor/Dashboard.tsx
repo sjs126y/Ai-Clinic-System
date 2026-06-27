@@ -176,14 +176,6 @@ export default function Dashboard() {
                       AI 审核中...
                     </Link>
                   )}
-                  {a.status === "DISPENSING" && (
-                    <button
-                      onClick={() => act(() => doctorApi.dispense(a.id), "确认取药")}
-                      className="bg-orange-500 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-orange-600 transition-colors"
-                    >
-                      确认取药
-                    </button>
-                  )}
                   {a.prescription?.id && !["IN_CONSULTATION", "CONFIRMED"].includes(a.status) && (
                     <Link
                       to={`/doctor/review/${a.prescription.id}`}

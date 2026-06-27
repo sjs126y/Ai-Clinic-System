@@ -197,7 +197,7 @@ async def create_appointment(
         department_id=req.department_id,
         scheduled_date=req.scheduled_date,
         period=req.period,
-        status=AppointmentStatus.CONFIRMED,
+        status=AppointmentStatus.PENDING,  # 需支付后确认
     )
     db.add(appointment)
     await db.commit()
@@ -233,6 +233,19 @@ async def cancel_appointment(
         raise HTTPException(status_code=400, detail="仅已确认的预约可取消")
 
     appt.status = AppointmentStatus.PENDING
+    # 退款挂号费
+    from app.models.payment import Payment as PaymentModel, PaymentStatus, PaymentType
+    from sqlalchemy import update
+
+    await db.execute(
+        update(PaymentModel)
+        .where(
+            PaymentModel.appointment_id == appointment_id,
+            PaymentModel.type == PaymentType.REGISTRATION,
+            PaymentModel.status == PaymentStatus.PAID,
+        )
+        .values(status=PaymentStatus.REFUNDED)
+    )
     # 释放排班名额
     from app.models.schedule import Schedule as SchedModel
 
