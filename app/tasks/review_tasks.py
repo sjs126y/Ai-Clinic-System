@@ -127,6 +127,83 @@ def run_ai_review(self, prescription_id: int):
         asyncio.run(_run())
     except Exception as exc:
         _log.exception("Review task failed for %d: %s", prescription_id, exc)
+
+
+async def _run_review_async(prescription_id: int):
+    """后台异步执行 AI 审核（替代 Celery，Windows 兼容）"""
+    # 内联 _run() 避免闭包引用问题
+    from app.models.prescription import Prescription, ReviewOutcome
+    from app.models.user import User
+    from app.models.appointment import Appointment, AppointmentStatus
+    from app.models.agent_score import AgentScore
+    from app.agents.review import current_review_strategy
+    from sqlalchemy import select
+    from sqlalchemy.orm import joinedload
+
+    async with async_session() as db:
+        pres = (
+            (await db.execute(
+                select(Prescription).options(joinedload(Prescription.items)).where(Prescription.id == prescription_id)
+            )).unique().scalar_one_or_none()
+        )
+        if not pres:
+            _log.warning("Prescription %d not found", prescription_id)
+            return
+
+        patient = (await db.execute(select(User).where(User.id == pres.patient_id))).scalar_one_or_none()
+        patient_info = patient.profile_json or {} if patient else {}
+
+        drug_names = [i.drug_name for i in pres.items if i.type in ("drug", "infusion")]
+        rag_context = []
+        if drug_names:
+            try:
+                from app.rag.retriever import retrieve_by_drugs
+                rag_context = await retrieve_by_drugs(db, drug_names, top_k=5)
+            except Exception:
+                pass
+
+        try:
+            result = await current_review_strategy(
+                prescription_items=[{"drug_name": i.drug_name, "dosage": i.dosage, "frequency": i.frequency, "duration": i.duration} for i in pres.items],
+                patient_info=patient_info,
+                rag_context=rag_context,
+            )
+        except Exception as exc:
+            _log.exception("AI review failed for %d: %s", prescription_id, exc)
+            pres.review_outcome = None
+            pres.review_detail = {"error": f"AI review failed: {exc}", "status": "pending_review"}
+            await db.commit()
+            return
+
+        pres.review_outcome = ReviewOutcome(result["outcome"])
+        pres.review_score = float(result["safety_score"])
+        pres.review_detail = result
+
+        appt = (await db.execute(select(Appointment).where(Appointment.id == pres.appointment_id))).scalar_one_or_none()
+        if appt:
+            if result["outcome"] == "BLOCK":
+                appt.block_count += 1
+                appt.status = AppointmentStatus.IN_CONSULTATION
+                try:
+                    import app.main as _m
+                    if _m.redis:
+                        await _m.redis.incr("admin:blocked_count")
+                except Exception:
+                    pass
+            else:
+                appt.status = AppointmentStatus.DISPENSING
+
+        for score_data in result.get("agent_scores", []):
+            s = score_data["score"]
+            db.add(AgentScore(
+                prescription_id=prescription_id,
+                agent_role=score_data["agent_role"],
+                hit_rate=float(s.get("hit_rate", 0)),
+                miss_rate=float(s.get("miss_rate", 0)),
+            ))
+
+        await db.commit()
+        _log.info("Review done for %d: %s score=%s", prescription_id, result["outcome"], result["safety_score"])
         raise self.retry(exc=exc)
 
 

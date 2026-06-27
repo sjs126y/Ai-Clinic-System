@@ -134,8 +134,11 @@ export default function Appointments() {
                     <button
                       onClick={async (e) => {
                         e.stopPropagation();
-                        try { await patientApi.cancelAppointment(a.id); load(); }
-                        catch { setMsg("取消失败"); }
+                        try {
+                          await patientApi.cancelAppointment(a.id);
+                          const r = await patientApi.getMyAppointments();
+                          setMyAppts(r.data);
+                        } catch { setMsg("取消失败"); }
                       }}
                       className="text-gray-400 hover:text-red-500 text-xs px-2 py-1"
                     >

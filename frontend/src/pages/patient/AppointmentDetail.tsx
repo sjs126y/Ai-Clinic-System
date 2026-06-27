@@ -291,12 +291,14 @@ export default function AppointmentDetail() {
       <div className="flex gap-3 flex-wrap">
         {/* 支付挂号费 — PENDING 状态 */}
         {d.status === "PENDING" && (
-          <button
-            onClick={() => pay("registration")}
-            className="flex-1 bg-orange-600 text-white py-4 rounded-xl text-sm font-medium hover:bg-orange-700 transition-colors shadow-sm"
-          >
-            💳 支付挂号费 ¥10.00
-          </button>
+          <>
+            <button onClick={cancel} className="flex-1 border border-red-200 text-red-600 py-4 rounded-xl text-sm font-medium hover:bg-red-50 transition-colors">
+              取消预约
+            </button>
+            <button onClick={() => pay("registration")} className="flex-1 bg-orange-600 text-white py-4 rounded-xl text-sm font-medium hover:bg-orange-700 transition-colors shadow-sm">
+              💳 支付挂号费 ¥10.00
+            </button>
+          </>
         )}
         {/* 支付药费 — DISPENSING 状态 */}
         {d.status === "DISPENSING" && (
