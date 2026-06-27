@@ -24,8 +24,11 @@ build/
 # Docker
 pgdata/
 
-# ML models
-models/
+# ML models (root-level only)
+/models/
+
+# app/models is tracked (SQLAlchemy ORM models)
+!app/models/
 
 # Crawled data
 data/
