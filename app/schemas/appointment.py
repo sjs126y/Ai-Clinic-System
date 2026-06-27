@@ -78,11 +78,34 @@ class CreateDoctorRequest(BaseModel):
     specialty: str | None = None
 
 
+class UpdateDoctorRequest(BaseModel):
+    title: str | None = None
+    specialty: str | None = None
+    department_id: int | None = None
+    tags: str | None = None
+
+
 class CreateScheduleRequest(BaseModel):
     doctor_id: int
     date: datetime.date
     period: str
     max_patients: int = 20
+
+
+class AddMedicineRequest(BaseModel):
+    name: str
+    category: str
+    common_dosage: str = ""
+    common_frequency: str = ""
+    description: str = ""
+
+
+class UpdateMedicineRequest(BaseModel):
+    name: str | None = None
+    category: str | None = None
+    common_dosage: str | None = None
+    common_frequency: str | None = None
+    description: str | None = None
 
 
 from app.schemas.auth import UserOut, DoctorOut, DoctorPublic  # noqa: E402

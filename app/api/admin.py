@@ -15,10 +15,13 @@ from app.models.schedule import Schedule
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import ReviewOutcome
 from app.schemas.appointment import (
+    AddMedicineRequest,
     CreateDepartmentRequest,
     CreateDoctorRequest,
     CreateScheduleRequest,
     UpdateDepartmentRequest,
+    UpdateDoctorRequest,
+    UpdateMedicineRequest,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["管理端"])
@@ -159,10 +162,7 @@ async def add_doctor(
 @router.put("/doctors/{doctor_id}")
 async def update_doctor(
     doctor_id: int,
-    title: str | None = None,
-    specialty: str | None = None,
-    department_id: int | None = None,
-    tags: str | None = None,
+    req: UpdateDoctorRequest,
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
@@ -172,16 +172,16 @@ async def update_doctor(
     doctor = result.scalar_one_or_none()
     if not doctor:
         raise HTTPException(status_code=404, detail="医生不存在")
-    if title is not None:
-        doctor.title = title
-    if specialty is not None:
-        doctor.specialty = specialty
-    if department_id is not None:
-        doctor.department_id = department_id
-    if tags is not None:
+    if req.title is not None:
+        doctor.title = req.title
+    if req.specialty is not None:
+        doctor.specialty = req.specialty
+    if req.department_id is not None:
+        doctor.department_id = req.department_id
+    if req.tags is not None:
         import json
 
-        doctor.tags = json.loads(tags) if tags else []
+        doctor.tags = json.loads(req.tags) if req.tags else []
     await db.commit()
     await db.refresh(doctor)
     from app.entity_cache import refresh_doctors
@@ -292,26 +292,22 @@ async def list_all_medicines(
 
 @router.post("/medicines", status_code=201)
 async def add_medicine(
-    name: str,
-    category: str,
-    common_dosage: str = "",
-    common_frequency: str = "",
-    description: str = "",
+    req: AddMedicineRequest,
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     """管理员添加药品"""
     from app.models.medicine import Medicine
 
-    existing = await db.execute(select(Medicine).where(Medicine.name == name))
+    existing = await db.execute(select(Medicine).where(Medicine.name == req.name))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="药品已存在")
     med = Medicine(
-        name=name,
-        category=category,
-        common_dosage=common_dosage,
-        common_frequency=common_frequency,
-        description=description,
+        name=req.name,
+        category=req.category,
+        common_dosage=req.common_dosage,
+        common_frequency=req.common_frequency,
+        description=req.description,
     )
     db.add(med)
     await db.commit()
@@ -329,11 +325,7 @@ async def add_medicine(
 @router.put("/medicines/{medicine_id}")
 async def update_medicine(
     medicine_id: int,
-    name: str | None = None,
-    category: str | None = None,
-    common_dosage: str | None = None,
-    common_frequency: str | None = None,
-    description: str | None = None,
+    req: UpdateMedicineRequest,
     user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
@@ -344,16 +336,16 @@ async def update_medicine(
     med = result.scalar_one_or_none()
     if not med:
         raise HTTPException(status_code=404, detail="药品不存在")
-    if name is not None:
-        med.name = name
-    if category is not None:
-        med.category = category
-    if common_dosage is not None:
-        med.common_dosage = common_dosage
-    if common_frequency is not None:
-        med.common_frequency = common_frequency
-    if description is not None:
-        med.description = description
+    if req.name is not None:
+        med.name = req.name
+    if req.category is not None:
+        med.category = req.category
+    if req.common_dosage is not None:
+        med.common_dosage = req.common_dosage
+    if req.common_frequency is not None:
+        med.common_frequency = req.common_frequency
+    if req.description is not None:
+        med.description = req.description
     await db.commit()
     await db.refresh(med)
     from app.main import redis as _redis
