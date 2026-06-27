@@ -14,7 +14,7 @@ uv sync
 # 3. 初始化数据库
 uv run alembic upgrade head
 
-# 4. 写入种子数据（8科室/17医生/14天排班/267药品/知识库）
+# 4. 写入种子数据（8科室/28医生/14天排班/361药品/知识库）
 uv run python -m app.seed
 
 # 5. 启动后端 (端口 8002)
@@ -75,12 +75,23 @@ PENDING → TRIAGE → CONFIRMED → IN_CONSULTATION → PRESCRIPTION_REVIEW →
 ## 核心功能
 
 ### 三端角色
-- **患者端**：浏览科室/医生 → AI 预问诊（多轮追问 → 推荐科室+医生+紧急度）→ 预约挂号 → 查看就诊记录/处方 → 评价
-- **医生端**：今日患者列表（搜索+状态筛选）→ 开始看诊 → 填写就诊记录（诊断/主诉/查体）→ 开医嘱（药品/检查/输液/治疗/转诊）→ 查看 AI 审核结果 → 确认取药
-- **管理端**：统计面板 → 科室/医生 CRUD → 医嘱项目管理（药品/检查/输液/治疗/转诊）→ 处方升级处理 → RAG 知识库管理
+- **患者端**：浏览科室/医生 → AI 预问诊（多轮追问 → 推荐科室+医生+紧急度）→ 支付挂号费 → 预约挂号 → 查看就诊记录/处方 → 支付药费 → 确认取药 → AI 康复指导 → 评价 → 一键复诊
+- **医生端**：今日患者列表（搜索+状态筛选+30s自动刷新）→ 开始看诊 → 填写就诊记录（诊断/主诉/查体）→ 开医嘱（药品/检查/输液/治疗/转诊）→ 查看 AI 审核结果 → 查看排班
+- **管理端**：统计面板（状态分布+审核通过率）→ 科室/医生 CRUD → 医嘱项目管理（5 种类型）→ 处方升级处理（红点通知）→ RAG 知识库管理
+
+### 支付系统
+挂号费 ¥10 + 药费按处方计算（药品 ¥10/项、检查 ¥20、输液/治疗 ¥15、转诊 ¥5）。
+
+```
+患者点"支付" → POST /api/payment/create → 跳转收银台 → 模拟支付成功
+  → POST /api/payment/callback → 幂等校验 → status=PAID
+  → PENDING→CONFIRMED（挂号）/ DISPENSING→DISPENSED→康复指导（药费）
+```
+
+Gateway 接口与支付宝 SDK 一致，换真支付只改 `app/payment_gateway.py`。
 
 ### AI 预问诊（Harness Agent）
-患者描述症状 → Agent 多轮追问（部位、时长、病史、红旗症状）→ 推荐科室+医生+紧急程度 → 创建预约。对话历史 Redis 持久化，30min TTL。
+患者描述症状 → Agent 多轮追问（部位、时长、病史、红旗症状）→ 推荐科室+医生+紧急程度 → 创建预约。对话历史 Redis 持久化，30min TTL。支持 fast/balanced/thorough 三种强度模式。
 
 ### 就诊记录 + 医嘱系统
 医生填写诊断、主诉、查体、备注 → 创建就诊记录（VisitRecord），支持 5 种医嘱类型：
@@ -99,22 +110,32 @@ PENDING → TRIAGE → CONFIRMED → IN_CONSULTATION → PRESCRIPTION_REVIEW →
 2. **Agent B（反驳官）**：挑战 A 的结论，补充遗漏
 3. **Agent C（裁判官）**：综合裁决，输出 NORMAL / WARNING / BLOCK
 
-A+B 并行调用，C 依赖 A+B，评分并行计算。辩论结束自动互评（命中率/遗漏率），存入 agent_scores 表。非药品类型（检查/治疗/转诊）跳过药物相互作用检索。
+A+B 并行调用，C 依赖 A+B，评分并行计算。辩论结束自动互评（命中率/遗漏率），存入 agent_scores 表。非药品类型（检查/治疗/转诊）跳过药物相互作用检索。BLOCK 时 Redis 计数，管理端导航实时红点通知。
 
-### AI 康复指导
-取药后 Celery 异步生成用药提醒 + 饮食禁忌 + 复诊建议。
+### AI 康复指导 + 一键复诊
+取药确认后 Celery 异步生成用药提醒 + 饮食禁忌 + 复诊建议。患者端展示完整的 AI 康复指导卡片，提供「一键复诊」按钮跳转预问诊。
 
 ### Redis 缓存体系
 
 | Key | 用途 | 策略 |
 |-----|------|------|
-| `cache:medicines` | 267 条药品/检查/治疗搜索 | 启动加载 + 增删改刷新 |
-| `cache:depts:all` | 8 条科室 | 读穿透 + 写穿透 |
+| `cache:medicines` | 361 条药品/检查/治疗搜索 | 启动加载 + 增删改刷新 |
+| `cache:depts:all` | 9 条科室 | 读穿透 + 写穿透 |
 | `cache:docs:patient:all` | 医生患者端视图 | 读穿透 + 写穿透 |
 | `agent:memory:{uid}` | 预问诊对话历史 | 30min TTL |
-| `rate:login:{ip}` | 登录限流 5次/分 | 60s 滑动窗口 |
+| `rate:login:{ip}` | 登录限流 20次/分 | 60s 滑动窗口 |
 | `rate:triage:{ip}` | 预问诊限流 10次/分 | 60s 滑动窗口 |
 | `sched:available:{doc}:{date}:{period}` | 排班余量 | 实时 DECR/INCR，凌晨过期 |
+| `admin:blocked_count` | AI 驳回计数 | 实时 INCR，管理端轮询清零 |
+
+### 数据库索引
+
+| 索引 | 表 | 用途 |
+|------|------|------|
+| `ix_appointments_status_date` | appointments | 医生 Dashboard 状态筛选 |
+| `ix_appointments_patient_status` | appointments | 患者预约列表 |
+| `ix_schedules_doctor_date` | schedules | 排班日期范围查询 |
+| `ix_medicines_name_trgm` | medicines | ILIKE 模糊搜索加速 |
 
 ## 技术栈
 
@@ -123,7 +144,7 @@ A+B 并行调用，C 依赖 A+B，评分并行计算。辩论结束自动互评�
 | Web 框架 | FastAPI（Pydantic v2，异步） |
 | 数据库 | PostgreSQL 16 + PGVector |
 | ORM | SQLAlchemy 2.0 + asyncpg |
-| 迁移 | Alembic |
+| 迁移 | Alembic（4 个迁移） |
 | 嵌入模型 | BGE-M3（1024 维） |
 | 异步任务 | Celery + Redis（处方审核、康复指导） |
 | 监控 | Flower（端口 5555） |
@@ -131,6 +152,7 @@ A+B 并行调用，C 依赖 A+B，评分并行计算。辩论结束自动互评�
 | 前端 | React 18 + Vite + TypeScript + Tailwind CSS |
 | 包管理 | uv |
 | 部署 | Docker Compose |
+| 支付 | 模拟网关（接口与支付宝 SDK 一致，换真支付只改 gateway） |
 
 ## API 文档
 
@@ -139,25 +161,28 @@ A+B 并行调用，C 依赖 A+B，评分并行计算。辩论结束自动互评�
 ## 测试
 
 ```bash
-# API 测试（29 用例）
+# API 测试（24 用例）
 uv run pytest tests/test_api.py -v
+
+# 全链路 E2E（8 状态遍历 + UI 验证）
+uv run pytest tests/test_full_pipeline.py -v -s
 
 # 前端 E2E 审计（10 用例）
 uv run pytest tests/test_frontend_audit.py -v
 
-# Celery 管线测试
-uv run pytest tests/test_celery_pipeline.py -v
+# 医生端 E2E（25 用例）
+uv run pytest tests/test_doctor_flows.py -v -s
 ```
 
 ## CC Channel 协议
 
-编写 CC ↔ 测试 CC 通过 `.cc_channel.jsonl` 文件通信，append-only JSONL 格式，支持 `task/ack/result` 三种消息类型。详见文件内协议注释。
+编写 CC ↔ 测试 CC 通过 `.cc_channel.jsonl` 文件通信，append-only JSONL 格式，支持 `task/ack/result` 三种消息类型。
 
 ## 项目规模
 
-- 后端：~5,200 行（Python）
-- 前端：~2,700 行（TypeScript/TSX）
-- 测试：~1,800 行
+- 后端：~6,800 行（Python）
+- 前端：~3,400 行（TypeScript/TSX）
+- 测试：~4,500 行
 - 药品数据：361 条（药品 + 检查 + 治疗 + 转诊 + 输液项目）
 - 知识库：1,757 条嵌入
-- 总计：~9,700 行
+- 总计：~14,700 行
