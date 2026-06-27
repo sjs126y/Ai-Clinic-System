@@ -9,6 +9,7 @@ CACHE_PREFIX = "sched:available"
 
 def _r():
     import app.main as _m
+
     return _m.redis
 
 
@@ -32,11 +33,8 @@ async def set_available(
     r = _r()
     if not r:
         return
-    # 排班缓存到次日凌晨过期
-    tomorrow = (_dt.date.today() + _dt.timedelta(days=1)).isoformat()
-    midnight = f"{tomorrow}T00:00:00"
     await r.set(_key(doctor_id, date, period), str(available))
-    await r.expireat(_key(doctor_id, date, period), midnight)
+    await r.expireat(_key(doctor_id, date, period), _midnight_ts())
 
 
 async def decr_available(doctor_id: int, date: _dt.date, period: str) -> int:
