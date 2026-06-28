@@ -7,6 +7,10 @@
     "playwright-react-debug": {
       "command": "npx",
       "args": ["-y", "playwright-react-debug-mcp"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp"]
     }
   }
 }
