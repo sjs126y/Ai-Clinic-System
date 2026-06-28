@@ -57,15 +57,15 @@ export default function AppointmentDetail() {
     if (!id) return;
     patientApi.getAppointmentDetail(Number(id))
       .then(r => { setDetail(r.data); setLoading(false); })
-      .catch(() => { setError("无法加载预约详情"); setLoading(false); });
+      .catch((e: any) => { setError(e?.response?.data?.detail || "无法加载预约详情"); setLoading(false); });
   }, [id]);
 
   const cancel = async () => {
     if (!detail) return;
     try {
       await patientApi.cancelAppointment(detail.id);
-      setDetail({ ...detail, status: "PENDING" });
-    } catch { setError("取消失败"); }
+      setDetail({ ...detail, status: "CANCELLED" });
+    } catch (e: any) { setError(e?.response?.data?.detail || "取消失败"); }
   };
 
   const pickup = async () => {
@@ -73,7 +73,7 @@ export default function AppointmentDetail() {
     try {
       await patientApi.pickupAppointment(detail.id);
       setDetail({ ...detail, status: "DISPENSED" });
-    } catch { setError("取药确认失败"); }
+    } catch (e: any) { setError(e?.response?.data?.detail || "取药确认失败"); }
   };
 
   const pay = async (type: string) => {

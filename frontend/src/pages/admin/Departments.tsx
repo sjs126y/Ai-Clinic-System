@@ -37,7 +37,9 @@ export default function Departments() {
         setMsg("科室已创建");
       }
       setShowForm(false); load();
-    } catch { setMsg("操作失败"); }
+    } catch (e: any) {
+      setMsg(e?.response?.data?.detail || `操作失败 (${e?.response?.status || "网络错误"})`);
+    }
   };
 
   const del = async (d: Dept) => {
