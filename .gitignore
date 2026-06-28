@@ -39,6 +39,7 @@ frontend/dist/
 
 # CC 通信（本地消息队列，不提交）
 .cc_channel.json
+.cc_channel.jsonl
 cc_sessions.json
 cc_sessions_backups/
 

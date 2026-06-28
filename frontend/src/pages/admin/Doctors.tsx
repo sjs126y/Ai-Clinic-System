@@ -97,7 +97,12 @@ export default function Doctors() {
       setMsg(`已为 ${scheduleDocName} 添加排班`);
       setShowSchedule(false);
     } catch (e: any) {
-      setMsg(e?.response?.data?.detail || "排班创建失败");
+      const detail = e?.response?.data?.detail;
+      if (Array.isArray(detail)) {
+        setMsg(detail.map((d: any) => d.msg).join("; "));
+      } else {
+        setMsg(detail || `排班创建失败 (${e?.response?.status || "网络错误"})`);
+      }
     }
   };
 
