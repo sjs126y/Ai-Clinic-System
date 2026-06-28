@@ -40,7 +40,9 @@ async def test():
         doctor = docs[0]
         doc_id = doctor["id"]
         sch = (
-            await c.get(f"{BASE}/api/patient/schedules?doctor_id={doc_id}&days=14", headers=p_h)
+            await c.get(
+                f"{BASE}/api/patient/schedules?doctor_id={doc_id}&days=14", headers=p_h
+            )
         ).json()
         avail = [s for s in sch if s["available"] > 0]
         assert avail, "No available slots"
@@ -69,15 +71,16 @@ async def test():
                 headers=p_h,
             )
             assert r.status_code in (200, 201), f"Payment failed: {r.text}"
-            pay_id = r.json()["id"]
-            # Confirm payment
+            pay_data = r.json()
+            trade_no = pay_data.get("trade_no", "")
+            # Confirm payment via callback (new payment flow)
             r = await c.post(
-                f"{BASE}/api/payment/{pay_id}/pay",
-                json={"method": "cash"},
+                f"{BASE}/api/payment/callback",
+                json={"trade_no": trade_no, "status": "success"},
                 headers=p_h,
             )
             assert r.status_code == 200, f"Pay confirm failed: {r.text}"
-            print(f"Paid: {pay_id}")
+            print(f"Paid: {pay_data['id']}, trade_no={trade_no}")
 
         # Doctor login — use the same doctor we booked with
         doc_email = f"d_{doctor['user']['name']}@clinic.ai"

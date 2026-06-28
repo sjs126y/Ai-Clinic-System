@@ -17,7 +17,7 @@ import pytest
 from playwright.async_api import async_playwright, Page
 
 BASE_API = "http://localhost:8002"
-BASE_UI = "http://localhost:5173"
+BASE_UI = "http://localhost:5174"
 
 FINDINGS: list[tuple[str, str, str]] = []
 
@@ -82,10 +82,19 @@ async def test_full_pipeline():
 
     # ── Phase 1: Patient creates appointment ──
     import random as _random
+
     s = _random.randint(100000, 999999)
     patient_email = f"pipeline-test-{s}@example.com"
-    r = await api_post(None, "/api/auth/register",
-        {"email": patient_email, "password": "test123", "name": f"Pipeline Test {s}", "role": "patient"})
+    r = await api_post(
+        None,
+        "/api/auth/register",
+        {
+            "email": patient_email,
+            "password": "test123",
+            "name": f"Pipeline Test {s}",
+            "role": "patient",
+        },
+    )
     if r.status_code not in (201, 200):
         # Maybe already exists, try login
         pass
@@ -163,7 +172,11 @@ async def test_full_pipeline():
             f("OK", "Phase1b-PayCallback", f"Payment callback: {r.status_code}")
             appt["status"] = "CONFIRMED"
         else:
-            f("WARN", "Phase1b-Payment", f"Payment create failed: {r.status_code} {r.text[:100]}")
+            f(
+                "WARN",
+                "Phase1b-Payment",
+                f"Payment create failed: {r.status_code} {r.text[:100]}",
+            )
             # Continue anyway — appointment might still work
 
     # ── Phase 2: Doctor consultation ──
@@ -260,15 +273,25 @@ async def test_full_pipeline():
         appt_data = r.json()
         status = appt_data.get("status", "UNKNOWN")
         if status == "DISPENSING":
-            r = await api_post(patient_token, f"/api/patient/appointments/{appt_id}/pickup")
+            r = await api_post(
+                patient_token, f"/api/patient/appointments/{appt_id}/pickup"
+            )
             if r.status_code == 200:
                 f("OK", "Phase5-Pickup", "Patient confirmed pickup → DISPENSED")
             else:
-                f("WARN", "Phase5-Pickup", f"Pickup failed: {r.status_code} {r.text[:100]}")
+                f(
+                    "WARN",
+                    "Phase5-Pickup",
+                    f"Pickup failed: {r.status_code} {r.text[:100]}",
+                )
         else:
             f("INFO", "Phase5-Pickup", f"Status is {status}, skipping pickup")
     else:
-        f("WARN", "Phase5-Status", f"Get appointment failed: {r.status_code} {r.text[:100]}")
+        f(
+            "WARN",
+            "Phase5-Status",
+            f"Get appointment failed: {r.status_code} {r.text[:100]}",
+        )
 
     # ── Phase 6: Recovery guidance ──
     f("INFO", "Phase6-Recovery", "Waiting for recovery guidance...")

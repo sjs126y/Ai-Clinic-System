@@ -5,7 +5,7 @@ import random
 from urllib.parse import quote
 from playwright.async_api import async_playwright
 
-BASE = "http://localhost:5173"
+BASE = "http://localhost:5174"
 
 
 async def flow_patient(browser):

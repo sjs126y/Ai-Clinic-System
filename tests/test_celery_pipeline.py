@@ -28,17 +28,27 @@ async def test():
         p_h = {"Authorization": f"Bearer {p_token}"}
 
         # Find a doctor with available schedules (prefer 心内科 which has most schedules)
-        depts = (await c.get("http://localhost:8002/api/patient/departments", headers=p_h)).json()
+        depts = (
+            await c.get("http://localhost:8002/api/patient/departments", headers=p_h)
+        ).json()
         # Sort: 心内科 first, then the rest
         depts.sort(key=lambda d: (0 if "心内" in d.get("name", "") else 1, d["name"]))
         doc = None
         sched = None
         for dept in depts:
-            docs = (await c.get(f"http://localhost:8002/api/patient/doctors?department_id={dept['id']}", headers=p_h)).json()
+            docs = (
+                await c.get(
+                    f"http://localhost:8002/api/patient/doctors?department_id={dept['id']}",
+                    headers=p_h,
+                )
+            ).json()
             for d in docs:
-                sch = (await c.get(
-                    f"http://localhost:8002/api/patient/schedules?doctor_id={d['id']}&days=14", headers=p_h
-                )).json()
+                sch = (
+                    await c.get(
+                        f"http://localhost:8002/api/patient/schedules?doctor_id={d['id']}&days=14",
+                        headers=p_h,
+                    )
+                ).json()
                 avail = [s for s in sch if s["available"] > 0]
                 if avail:
                     doc = d
