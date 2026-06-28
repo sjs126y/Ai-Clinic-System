@@ -215,7 +215,7 @@ async def seed(db: AsyncSession):
 
     print(f"医生: {len(user_map)} 位 + 14天排班")
 
-    # 嵌入知识规则到 PGVector
+    # 嵌入知识规则到 PGVector（模型未下载时跳过，非致命）
     await _embed_knowledge(db)
 
     await db.commit()
@@ -226,6 +226,12 @@ async def seed(db: AsyncSession):
 async def _embed_knowledge(db: AsyncSession):
     """将 23 条药品相互作用规则编码存入 PGVector（通过 ingestion 管线）"""
     from app.rag.ingestion import get_embedding_count, clear_and_reingest
+    from app.rag.embedding import _get_dense
+
+    # 模型未下载时跳过，避免清楚已有数据又无法重新嵌入
+    if _get_dense() is None:
+        print("RAG 知识嵌入跳过（BGE-M3 模型未就绪，请先下载模型到 models/bge-m3）")
+        return
 
     count = await get_embedding_count(db)
     if count > 0:

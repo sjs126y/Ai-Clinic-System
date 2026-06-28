@@ -15,7 +15,7 @@ from app.models.schedule import Schedule
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.prescription import Prescription
 from app.models.review import Review
-from app import main as _main  # 动态取 redis
+from app.redis_client import get_redis
 from app.schemas.auth import DoctorPublic
 from app.schemas.appointment import (
     AppointmentOut,
@@ -409,7 +409,7 @@ def _get_triage_adapter() -> TriageAdapter:
     global _triage_adapter
     if _triage_adapter is None:
         memory = MemoryProvider(
-            redis=_main.redis,
+            redis=get_redis(),
             prefix="agent:memory",
             ttl=1800,
             max_messages=50,
@@ -423,7 +423,7 @@ async def get_triage_history(
     user: User = Depends(get_current_user),
 ):
     """获取可展示的对话历史 + 卡片数据"""
-    if not _main.redis:
+    if not get_redis():
         raise HTTPException(status_code=503, detail="Redis 不可用")
     adapter = _get_triage_adapter()
     result = await adapter.memory.get_display_history(str(user.id))
@@ -435,7 +435,7 @@ async def clear_triage_history(
     user: User = Depends(get_current_user),
 ):
     """清除对话历史"""
-    if not _main.redis:
+    if not get_redis():
         raise HTTPException(status_code=503, detail="Redis 不可用")
     adapter = _get_triage_adapter()
     await adapter.memory.clear(str(user.id))
@@ -451,7 +451,7 @@ async def start_triage(
     _rate: None = Depends(triage_limiter),
 ):
     """开始或继续 AI 预问诊"""
-    if not _main.redis:
+    if not get_redis():
         raise HTTPException(status_code=503, detail="Redis 不可用")
 
     # 将 PENDING 预约推进到 TRIAGE 状态
@@ -536,9 +536,9 @@ async def search_medicines(
     user: User = Depends(get_current_user),
 ):
     """搜索药品名（从 Redis 缓存取，毫秒级响应）"""
-    if not _main.redis:
+    if not get_redis():
         raise HTTPException(status_code=503, detail="Redis 不可用")
     from app.cache import search_medicines as search_cache
 
-    results = await search_cache(_main.redis, query=search, category=category)
+    results = await search_cache(get_redis(), query=search, category=category)
     return results

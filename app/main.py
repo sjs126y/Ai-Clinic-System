@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
 
 from app.config import settings
+import app.redis_client as redis_client
 
 redis: Redis | None = None
 
@@ -15,6 +16,7 @@ redis: Redis | None = None
 async def lifespan(app: FastAPI):  # type: ignore[arg-type]
     global redis
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    redis_client.redis = redis
     # 启动时加载药品缓存到 Redis
     try:
         from app.cache import load_medicines_cache
