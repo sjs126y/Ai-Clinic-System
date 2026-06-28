@@ -29,7 +29,10 @@ def _get_dense() -> SentenceTransformer | None:
         except Exception:
             _dense_load_failed = True
             import logging
-            logging.getLogger(__name__).warning("BGE-M3 model not available, RAG disabled")
+
+            logging.getLogger(__name__).warning(
+                "BGE-M3 model not available, RAG disabled"
+            )
     return _dense_model
 
 

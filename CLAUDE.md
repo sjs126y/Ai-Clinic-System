@@ -86,11 +86,8 @@
 **启动前必须先启动 Docker**（PostgreSQL + Redis 依赖）：
 
 ```bash
-# Docker Desktop（Windows，如未启动）
-start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"
-
-# 等待 Docker 就绪后启动容器
-cd c:/Users/MR/Desktop/ai-clinic && docker compose up -d
+# 启动容器（项目根目录下）
+docker compose up -d
 ```
 
 ```bash
@@ -107,7 +104,7 @@ uv run celery -A app.celery_app flower --port=5555
 cd frontend && npm run dev
 ```
 
-**注意**：不用 `--reload`（Windows 上 WatchFiles 不稳定会杀 worker）。改代码后手动重启。Vite 端口自适应（5173 被占自动换 5174）。
+**注意**：改代码后手动重启。Vite 端口自适应（5173 被占自动换 5174）。
 
 ## 前端调试
 
@@ -130,5 +127,5 @@ cd frontend && npm run dev
 
 ## 环境变量注意事项
 
-- **VIRTUAL_ENV 冲突**：WSL 终端默认 `VIRTUAL_ENV=D:\Develop\hermes\.venv`，会覆盖项目 venv。跑 Python 命令前先 `unset VIRTUAL_ENV` 或 `export VIRTUAL_ENV=`，然后用项目的 `.venv/Scripts/python.exe`。
-- **uv run 不可靠**：WSL 下 `uv run python` 可能走错 venv。直接用 `.venv/Scripts/python.exe` 显式路径。
+- **VIRTUAL_ENV 冲突**：如果终端有残留的 `VIRTUAL_ENV` 环境变量指向其他项目，会覆盖本项目 venv。跑 Python 命令前先 `unset VIRTUAL_ENV` 或 `export VIRTUAL_ENV=`。
+- **Python 路径**：优先使用项目 venv：`.venv/bin/python`。`uv run` 在 WSL 下可能走错 venv，显式路径更可靠。

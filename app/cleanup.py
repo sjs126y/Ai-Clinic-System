@@ -38,11 +38,13 @@ async def cleanup():
 
         # 4. 先删 prescription_items（FK → prescriptions）
         from app.models.prescription import PrescriptionItem
+
         result = await db.execute(delete(PrescriptionItem))
         print(f"  Prescription items: {result.rowcount} deleted")
 
         # 5. 删除所有处方 + agent_scores
         from app.models.agent_score import AgentScore
+
         result = await db.execute(delete(AgentScore))
         print(f"  Agent scores: {result.rowcount} deleted")
 
@@ -55,10 +57,16 @@ async def cleanup():
 
         # 6. 删除测试医生的排班（非种子医生的排班）
         test_doc_ids = (
-            await db.execute(
-                select(Doctor.id).join(User).where(User.name.regexp_match("^Dr[0-9]+"))
+            (
+                await db.execute(
+                    select(Doctor.id)
+                    .join(User)
+                    .where(User.name.regexp_match("^Dr[0-9]+"))
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if test_doc_ids:
             result = await db.execute(
                 delete(Schedule).where(Schedule.doctor_id.in_(test_doc_ids))
@@ -93,21 +101,25 @@ async def cleanup():
 
         today = date.today()
         cutoff = today + timedelta(days=14)
-        result = await db.execute(
-            delete(Schedule).where(Schedule.date > cutoff)
-        )
+        result = await db.execute(delete(Schedule).where(Schedule.date > cutoff))
         print(f"  Stale schedules (>14d): {result.rowcount} deleted")
 
         # 11. 重置序列
         tables = [
-            "payments", "reviews", "visit_records", "prescription_items",
-            "prescriptions", "appointments",
+            "payments",
+            "reviews",
+            "visit_records",
+            "prescription_items",
+            "prescriptions",
+            "appointments",
         ]
         for t in tables:
             await db.execute(text(f"ALTER SEQUENCE {t}_id_seq RESTART WITH 1"))
 
         await db.commit()
-        print("\nCleanup complete. Run 'uv run python -m app.seed' to regenerate clean schedules.")
+        print(
+            "\nCleanup complete. Run 'uv run python -m app.seed' to regenerate clean schedules."
+        )
 
 
 if __name__ == "__main__":

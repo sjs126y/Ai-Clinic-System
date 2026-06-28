@@ -11,8 +11,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+
 def _r():
     import app.main as _m
+
     return _m.redis
 
 
@@ -138,7 +140,9 @@ async def get_doctors_patient_view(
         async with async_session() as db:
             result = await db.execute(
                 select(DoctorModel)
-                .options(joinedload(DoctorModel.user), joinedload(DoctorModel.department))
+                .options(
+                    joinedload(DoctorModel.user), joinedload(DoctorModel.department)
+                )
                 .join(Schedule, Schedule.doctor_id == DoctorModel.id)
                 .where(Schedule.date == date)
                 .distinct()

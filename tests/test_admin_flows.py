@@ -59,10 +59,15 @@ async def _auth_state_admin(browser: Browser):
 
 @pytest.fixture
 async def page(browser: Browser, _auth_state_admin: dict):
-    ctx = await browser.new_context(storage_state=_auth_state_admin, viewport={"width": 1440, "height": 900})
+    ctx = await browser.new_context(
+        storage_state=_auth_state_admin, viewport={"width": 1440, "height": 900}
+    )
     pg = await ctx.new_page()
     errors: list[str] = []
-    pg.on("console", lambda m: errors.append(f"[{m.type}] {m.text}") if m.type == "error" else None)
+    pg.on(
+        "console",
+        lambda m: errors.append(f"[{m.type}] {m.text}") if m.type == "error" else None,
+    )
     pg.on("pageerror", lambda e: errors.append(f"[PAGE] {e.message}"))
     yield pg
     if errors:
@@ -91,7 +96,11 @@ async def test_01_dashboard_stats(page: Page):
 
     checks = ["患者总数", "医生总数", "科室数量", "预约总量"]
     found = [c for c in checks if c in body]
-    finding("OK" if len(found) >= 3 else "WARN", "Dashboard", f"Stats: {len(found)}/4 — {found}")
+    finding(
+        "OK" if len(found) >= 3 else "WARN",
+        "Dashboard",
+        f"Stats: {len(found)}/4 — {found}",
+    )
 
 
 @pytest.mark.asyncio
@@ -113,7 +122,11 @@ async def test_02_dashboard_quick_links(page: Page):
             await page.wait_for_timeout(1000)
             url = page.url
             ok = path in url
-            finding("OK" if ok else "WARN", "DashboardLink", f"{label}: {'→' + path if ok else 'wrong: ' + url}")
+            finding(
+                "OK" if ok else "WARN",
+                "DashboardLink",
+                f"{label}: {'→' + path if ok else 'wrong: ' + url}",
+            )
         else:
             finding("WARN", "DashboardLink", f"{label} link not found")
 
@@ -132,7 +145,11 @@ async def test_03_departments_list(page: Page):
 
     has_list = "心内科" in body or "儿科" in body or "眼科" in body
     has_add = "新增" in body
-    finding("OK" if has_list and has_add else "WARN", "DeptList", f"List:{has_list} Add:{has_add}")
+    finding(
+        "OK" if has_list and has_add else "WARN",
+        "DeptList",
+        f"List:{has_list} Add:{has_add}",
+    )
 
 
 @pytest.mark.asyncio
@@ -151,7 +168,11 @@ async def test_04_departments_add_form(page: Page):
     body = await page.locator("body").inner_text()
     has_modal = "新增" in body or "创建" in body
     has_name = "名称" in body or "科室名" in body
-    finding("OK" if has_modal and has_name else "WARN", "DeptAdd", f"Modal:{has_modal} NameField:{has_name}")
+    finding(
+        "OK" if has_modal and has_name else "WARN",
+        "DeptAdd",
+        f"Modal:{has_modal} NameField:{has_name}",
+    )
 
 
 @pytest.mark.asyncio
@@ -177,7 +198,11 @@ async def test_05_departments_empty_validation(page: Page):
         await page.wait_for_timeout(500)
         body = await page.locator("body").inner_text()
         has_validation = any(w in body for w in ["不能为空", "请输入", "名称", "失败"])
-        finding("OK" if has_validation else "WARN", "DeptValid", f"Validation: {has_validation}")
+        finding(
+            "OK" if has_validation else "WARN",
+            "DeptValid",
+            f"Validation: {has_validation}",
+        )
 
 
 @pytest.mark.asyncio
@@ -196,7 +221,7 @@ async def test_06_departments_special_chars(page: Page):
     # Fill with special chars
     name_input = page.locator('input[placeholder*="名称"]').first
     if await name_input.count() == 0:
-        name_input = page.locator('input').first
+        name_input = page.locator("input").first
     if await name_input.count() > 0:
         await name_input.fill("测" * 200 + "💉")
         await page.wait_for_timeout(300)
@@ -224,7 +249,11 @@ async def test_07_departments_cancel(page: Page):
         await page.wait_for_timeout(500)
         body = await page.locator("body").inner_text()
         # 弹窗应关闭
-        finding("OK", "DeptCancel", f"Dialog closed: {'名称' not in body.split(chr(10))[:5]}")
+        finding(
+            "OK",
+            "DeptCancel",
+            f"Dialog closed: {'名称' not in body.split(chr(10))[:5]}",
+        )
     else:
         finding("OK", "DeptCancel", "No cancel btn (may use overlay click)")
 
@@ -243,7 +272,11 @@ async def test_08_doctors_list(page: Page):
 
     has_list = "张心远" in body or "医生" in body
     has_add = "新增" in body
-    finding("OK" if has_list and has_add else "WARN", "DocList", f"List:{has_list} Add:{has_add}")
+    finding(
+        "OK" if has_list and has_add else "WARN",
+        "DocList",
+        f"List:{has_list} Add:{has_add}",
+    )
 
 
 @pytest.mark.asyncio
@@ -262,7 +295,11 @@ async def test_09_doctors_add_form(page: Page):
     body = await page.locator("body").inner_text()
     fields = ["邮箱", "姓名", "科室", "职称"]
     found = [f for f in fields if f in body]
-    finding("OK" if len(found) >= 3 else "WARN", "DocAdd", f"Fields: {len(found)}/4 — {found}")
+    finding(
+        "OK" if len(found) >= 3 else "WARN",
+        "DocAdd",
+        f"Fields: {len(found)}/4 — {found}",
+    )
 
 
 # ══════════════════════════════════════════════
@@ -366,8 +403,11 @@ async def test_15_order_items_add_form(page: Page):
     type_emojis = ["💊", "🔬", "💧", "🟡", "🔴"]
     found_emojis = [e for e in type_emojis if e in body]
     has_name = "名称" in body or "医嘱" in body
-    finding("OK" if has_name and len(found_emojis) >= 3 else "WARN",
-            "OrderAdd", f"NameField:{has_name} Types:{len(found_emojis)}/5")
+    finding(
+        "OK" if has_name and len(found_emojis) >= 3 else "WARN",
+        "OrderAdd",
+        f"NameField:{has_name} Types:{len(found_emojis)}/5",
+    )
 
 
 @pytest.mark.asyncio
@@ -420,7 +460,11 @@ async def test_17_order_items_add_type_fields_match(page: Page):
     body = await page.locator("body").inner_text()
     # After switching to 检查, category should be '检查项目'
     has_correct = "检查" in body
-    finding("OK" if has_correct else "WARN", "OrderFields", f"Fields adjust for exam: {has_correct}")
+    finding(
+        "OK" if has_correct else "WARN",
+        "OrderFields",
+        f"Fields adjust for exam: {has_correct}",
+    )
 
 
 @pytest.mark.asyncio
@@ -479,9 +523,16 @@ async def test_20_rag_page(page: Page):
 @pytest.mark.asyncio
 async def test_21_rapid_navigation(page: Page):
     """快速8页切换 → 不白屏"""
-    paths = ["/admin/dashboard", "/admin/departments", "/admin/doctors",
-             "/admin/medicines", "/admin/escalations", "/admin/rag",
-             "/admin/departments", "/admin/dashboard"]
+    paths = [
+        "/admin/dashboard",
+        "/admin/departments",
+        "/admin/doctors",
+        "/admin/medicines",
+        "/admin/escalations",
+        "/admin/rag",
+        "/admin/departments",
+        "/admin/dashboard",
+    ]
     for p in paths:
         await go_admin(page, p)
         await page.wait_for_timeout(350)

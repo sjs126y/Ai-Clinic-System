@@ -79,7 +79,9 @@ async def page(browser: Browser, request):
     if "empty" in request.node.name:
         auth_fixture = "_auth_state_郑巧玲"
     state = request.getfixturevalue(auth_fixture)
-    ctx = await browser.new_context(storage_state=state, viewport={"width": 1440, "height": 900})
+    ctx = await browser.new_context(
+        storage_state=state, viewport={"width": 1440, "height": 900}
+    )
     pg = await ctx.new_page()
     errors: list[str] = []
     pg.on(
@@ -207,7 +209,15 @@ async def test_05_status_filter_cycle(page: Page):
         finding("WARN", "Filter", "Status filter dropdown not found")
         return
 
-    options = ["全部状态", "已预约", "就诊中", "AI审核中", "开药中", "已取药", "康复指导"]
+    options = [
+        "全部状态",
+        "已预约",
+        "就诊中",
+        "AI审核中",
+        "开药中",
+        "已取药",
+        "康复指导",
+    ]
     for opt in options:
         try:
             await filt.select_option(label=opt)
@@ -254,8 +264,14 @@ async def test_07_schedules_page(page: Page):
         await page.wait_for_timeout(1500)
         body = await page.locator("body").inner_text()
         # 页面应该有日期/时段相关内容
-        has_content = "排班" in body or "日期" in body or "上午" in body or "下午" in body
-        finding("OK" if has_content else "WARN", "Schedules", f"Schedule page: {'has content' if has_content else 'empty/unexpected'}")
+        has_content = (
+            "排班" in body or "日期" in body or "上午" in body or "下午" in body
+        )
+        finding(
+            "OK" if has_content else "WARN",
+            "Schedules",
+            f"Schedule page: {'has content' if has_content else 'empty/unexpected'}",
+        )
     else:
         # 直接导航
         await page.goto(f"{BASE}/#/doctor/schedules", wait_until="networkidle")
@@ -326,7 +342,9 @@ async def test_10_item_type_switch(page: Page):
     # 查找类型选择下拉框
     type_selects = await page.locator("select").all()
     if not type_selects:
-        finding("WARN", "ItemTypes", "No type selector found — form may not have loaded")
+        finding(
+            "WARN", "ItemTypes", "No type selector found — form may not have loaded"
+        )
         return
 
     # 预期5种类型: drug/exam/infusion/therapy/referral

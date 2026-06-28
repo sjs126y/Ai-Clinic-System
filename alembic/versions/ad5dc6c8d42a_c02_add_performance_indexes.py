@@ -19,9 +19,13 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     # 医生 Dashboard: WHERE status + ORDER BY created_at
-    op.create_index("ix_appointments_status_date", "appointments", ["status", "scheduled_date"])
+    op.create_index(
+        "ix_appointments_status_date", "appointments", ["status", "scheduled_date"]
+    )
     # 患者预约列表: WHERE patient_id + ORDER BY created_at
-    op.create_index("ix_appointments_patient_status", "appointments", ["patient_id", "status"])
+    op.create_index(
+        "ix_appointments_patient_status", "appointments", ["patient_id", "status"]
+    )
     # 排班查询: WHERE doctor_id + date range
     op.create_index("ix_schedules_doctor_date", "schedules", ["doctor_id", "date"])
     # 药品搜索: ILIKE '%keyword%' 必须 text_pattern_ops

@@ -11,6 +11,7 @@ dependencies = [
     "flower>=2.0.1",
     "httpx>=0.28.1",
     "passlib[bcrypt]>=1.7.4",
+    "pgvector>=0.4.2",
     "pip-system-certs>=5.3",
     "playwright>=1.60.0",
     "pydantic-settings>=2.14.2",
