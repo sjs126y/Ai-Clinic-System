@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     rate_login_max: int = 20
     rate_triage_max: int = 10
 
+    # Agent 强度模式: fast / balanced / thorough / review
+    agent_mode: str = "balanced"
+
     # App
     app_host: str = "0.0.0.0"
     app_port: int = 8000

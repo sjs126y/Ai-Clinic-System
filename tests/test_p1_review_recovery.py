@@ -4,7 +4,7 @@ import asyncio
 import random
 import httpx
 
-BASE = "http://localhost:8003"
+BASE = "http://localhost:8002"
 
 
 async def test():

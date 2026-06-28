@@ -27,6 +27,7 @@ from app.schemas.appointment import (
 from app.schemas.review import CreateReviewRequest, ReviewOut
 from app.rate_limit import triage_limiter
 from app.agents.memory import MemoryProvider
+from app.config import settings
 from app.agents.triage.adapter import TriageAdapter
 
 router = APIRouter(
@@ -414,7 +415,7 @@ def _get_triage_adapter() -> TriageAdapter:
             ttl=1800,
             max_messages=50,
         )
-        _triage_adapter = TriageAdapter(memory=memory, mode="thorough")
+        _triage_adapter = TriageAdapter(memory=memory, mode=settings.agent_mode)
     return _triage_adapter
 
 
