@@ -4,7 +4,7 @@ import asyncio
 import random
 import httpx
 
-BASE = "http://localhost:8002"
+BASE = "http://localhost:8003"
 
 
 async def test():
@@ -29,9 +29,18 @@ async def test():
         ).json()["access_token"]
         p_h = {"Authorization": f"Bearer {p_token}"}
 
-        # Book with 张心远 (49, dept 33)
+        # Find a doctor with available schedules dynamically
+        depts = (await c.get(f"{BASE}/api/patient/departments")).json()
+        assert depts, "No departments"
+        cardio = next((d for d in depts if "心内" in d.get("name", "")), depts[0])
+        docs = (
+            await c.get(f"{BASE}/api/patient/doctors?department_id={cardio['id']}")
+        ).json()
+        assert docs, "No doctors"
+        doctor = docs[0]
+        doc_id = doctor["id"]
         sch = (
-            await c.get(f"{BASE}/api/patient/schedules?doctor_id=49", headers=p_h)
+            await c.get(f"{BASE}/api/patient/schedules?doctor_id={doc_id}&days=14", headers=p_h)
         ).json()
         avail = [s for s in sch if s["available"] > 0]
         assert avail, "No available slots"
@@ -39,8 +48,8 @@ async def test():
         r = await c.post(
             f"{BASE}/api/patient/appointments",
             json={
-                "doctor_id": 49,
-                "department_id": 33,
+                "doctor_id": doc_id,
+                "department_id": cardio["id"],
                 "schedule_id": sched["id"],
                 "scheduled_date": sched["date"],
                 "period": sched["period"],
@@ -49,13 +58,33 @@ async def test():
         )
         assert r.status_code == 201, f"Booking failed: {r.text}"
         appt_id = r.json()["id"]
-        print(f"Setup: appt_id={appt_id}")
+        appt_status = r.json()["status"]
+        print(f"Setup: appt_id={appt_id} status={appt_status}")
 
-        # Doctor login
+        # Pay registration fee if PENDING
+        if appt_status == "PENDING":
+            r = await c.post(
+                f"{BASE}/api/payment/create",
+                json={"appointment_id": appt_id, "type": "registration"},
+                headers=p_h,
+            )
+            assert r.status_code in (200, 201), f"Payment failed: {r.text}"
+            pay_id = r.json()["id"]
+            # Confirm payment
+            r = await c.post(
+                f"{BASE}/api/payment/{pay_id}/pay",
+                json={"method": "cash"},
+                headers=p_h,
+            )
+            assert r.status_code == 200, f"Pay confirm failed: {r.text}"
+            print(f"Paid: {pay_id}")
+
+        # Doctor login — use the same doctor we booked with
+        doc_email = f"d_{doctor['user']['name']}@clinic.ai"
         d_token = (
             await c.post(
                 f"{BASE}/api/auth/login",
-                json={"email": "d_张心远@clinic.ai", "password": "123456"},
+                json={"email": doc_email, "password": "123456"},
             )
         ).json()["access_token"]
         d_h = {"Authorization": f"Bearer {d_token}"}

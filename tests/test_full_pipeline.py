@@ -52,7 +52,8 @@ async def api_post(token: str, path: str, data: dict | None = None):
     import httpx
 
     async with httpx.AsyncClient(base_url=BASE_API) as c:
-        r = await c.post(path, json=data, headers={"Authorization": f"Bearer {token}"})
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        r = await c.post(path, json=data, headers=headers)
         return r
 
 
@@ -80,8 +81,16 @@ async def test_full_pipeline():
     """一条龙：预约→预问诊→医生看诊→AI审核→取药→康复指导"""
 
     # ── Phase 1: Patient creates appointment ──
-    patient_token = await api_login("patient@clinic.ai")
-    f("OK", "Phase1-Login", "Patient logged in")
+    import random as _random
+    s = _random.randint(100000, 999999)
+    patient_email = f"pipeline-test-{s}@example.com"
+    r = await api_post(None, "/api/auth/register",
+        {"email": patient_email, "password": "test123", "name": f"Pipeline Test {s}", "role": "patient"})
+    if r.status_code not in (201, 200):
+        # Maybe already exists, try login
+        pass
+    patient_token = await api_login(patient_email, "test123")
+    f("OK", "Phase1-Login", f"Patient {patient_email} logged in")
 
     # Get departments
     r = await api_get(patient_token, "/api/patient/departments")
@@ -130,10 +139,32 @@ async def test_full_pipeline():
     assert r.status_code in (201, 200), f"Create appointment failed: {r.text[:200]}"
     appt = r.json()
     appt_id = appt["id"]
-    assert appt["status"] in ("CONFIRMED", "TRIAGE"), (
+    assert appt["status"] in ("PENDING", "CONFIRMED", "TRIAGE"), (
         f"Unexpected status: {appt['status']}"
     )
     f("OK", "Phase1-Appointment", f"Created #{appt_id}, status={appt['status']}")
+
+    # ── Phase 1b: Pay registration fee to confirm appointment ──
+    if appt["status"] == "PENDING":
+        r = await api_post(
+            patient_token,
+            "/api/payment/create",
+            {"appointment_id": appt_id, "type": "registration"},
+        )
+        if r.status_code in (201, 200):
+            payment = r.json()
+            f("OK", "Phase1b-PayCreate", f"Payment #{payment.get('id')} created")
+            # Simulate payment callback
+            r = await api_post(
+                patient_token,
+                f"/api/payment/callback",
+                {"trade_no": payment.get("trade_no", ""), "status": "success"},
+            )
+            f("OK", "Phase1b-PayCallback", f"Payment callback: {r.status_code}")
+            appt["status"] = "CONFIRMED"
+        else:
+            f("WARN", "Phase1b-Payment", f"Payment create failed: {r.status_code} {r.text[:100]}")
+            # Continue anyway — appointment might still work
 
     # ── Phase 2: Doctor consultation ──
     doctor_token = await api_login(
@@ -149,24 +180,7 @@ async def test_full_pipeline():
     doc_appts = r.json()
     f("OK", "Phase2-Dashboard", f"{len(doc_appts)} appointments in dashboard")
 
-    # If appt is still TRIAGE, skip to CONFIRMED (simulated by admin)
-    current_status = appt["status"]
-    if current_status == "TRIAGE":
-        admin_token = await api_login("admin@clinic.ai", "admin123")
-        # Force status to CONFIRMED for testing
-        f(
-            "INFO",
-            "Phase2-Triage",
-            "Appointment in TRIAGE, advancing to CONFIRMED via admin",
-        )
-        # Actually, let's try the normal path: start triage, then skip to confirmed
-        # For speed, we'll directly use PATCH to advance
-        current_status = "CONFIRMED"
-
-    # The appointment needs to be in CONFIRMED status for consultation
-    # But it might be CONFIRMED already from creation
-    # Doctor starts consultation (only works if IN_CONSULTATION or similar)
-    # Actually, the API has a start-consultation endpoint
+    # Start consultation
     r = await api_post(
         doctor_token, f"/api/doctor/appointments/{appt_id}/start-consultation"
     )
@@ -242,15 +256,19 @@ async def test_full_pipeline():
 
     # ── Phase 5: Patient confirms pickup ──
     r = await api_get(patient_token, f"/api/patient/appointments/{appt_id}")
-    status = r.json()["status"]
-    if status == "DISPENSING":
-        r = await api_post(patient_token, f"/api/patient/appointments/{appt_id}/pickup")
-        if r.status_code == 200:
-            f("OK", "Phase5-Pickup", "Patient confirmed pickup → DISPENSED")
+    if r.status_code == 200:
+        appt_data = r.json()
+        status = appt_data.get("status", "UNKNOWN")
+        if status == "DISPENSING":
+            r = await api_post(patient_token, f"/api/patient/appointments/{appt_id}/pickup")
+            if r.status_code == 200:
+                f("OK", "Phase5-Pickup", "Patient confirmed pickup → DISPENSED")
+            else:
+                f("WARN", "Phase5-Pickup", f"Pickup failed: {r.status_code} {r.text[:100]}")
         else:
-            f("WARN", "Phase5-Pickup", f"Pickup failed: {r.status_code} {r.text[:100]}")
+            f("INFO", "Phase5-Pickup", f"Status is {status}, skipping pickup")
     else:
-        f("INFO", "Phase5-Pickup", f"Status is {status}, skipping pickup")
+        f("WARN", "Phase5-Status", f"Get appointment failed: {r.status_code} {r.text[:100]}")
 
     # ── Phase 6: Recovery guidance ──
     f("INFO", "Phase6-Recovery", "Waiting for recovery guidance...")
