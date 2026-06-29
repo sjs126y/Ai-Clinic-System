@@ -195,6 +195,42 @@ export default function PrescriptionForm() {
   const [items, setItems] = useState<OrdItem[]>([{ type: "drug", drug_name: "", dosage: "", frequency: "", duration: "", extra: {} }]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [loadedFromPrevious, setLoadedFromPrevious] = useState(false);
+
+  // 如果是重开方（appt 已有 BLOCKED 处方），加载历史诊断和医嘱
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await doctorApi.getAppointments();
+        const appt = (Array.isArray(r.data) ? r.data : []).find(
+          (a: any) => a.id === Number(apptId)
+        );
+        if (!appt || !appt.prescription?.id) return;
+        // 获取已有的处方详情
+        const pr = await doctorApi.getPrescription(appt.prescription.id);
+        const prev = pr.data;
+        if (!cancelled) {
+          setDiagnosis(prev.diagnosis || "");
+          setChiefComplaint(prev.chief_complaint || "");
+          setPhysicalExam(prev.physical_exam || "");
+          setNotes(prev.notes || "");
+          if (prev.items?.length > 0) {
+            setItems(prev.items.map((i: any) => ({
+              type: i.type || "drug",
+              drug_name: i.drug_name || "",
+              dosage: i.dosage || "",
+              frequency: i.frequency || "",
+              duration: i.duration || "",
+              extra: i.extra || {},
+            })));
+          }
+          setLoadedFromPrevious(true);
+        }
+      } catch { /* no existing data, start fresh */ }
+    })();
+    return () => { cancelled = true; };
+  }, [apptId]);
 
   const add = () => setItems([...items, { type: "drug", drug_name: "", dosage: "", frequency: "", duration: "", extra: {} }]);
   const remove = (i: number) => { if (items.length <= 1) return; setItems(items.filter((_, idx) => idx !== i)); };

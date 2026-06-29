@@ -162,6 +162,28 @@ async def create_prescription(
     return full_prescription
 
 
+@router.get("/prescriptions/{prescription_id}")
+async def get_prescription(
+    prescription_id: int,
+    user: User = Depends(require_role(UserRole.DOCTOR)),
+    db: AsyncSession = Depends(get_db),
+):
+    """获取处方详情（含医嘱项和审核记录）"""
+    pres = (
+        await db.execute(
+            select(Prescription)
+            .options(joinedload(Prescription.items))
+            .where(Prescription.id == prescription_id)
+        )
+    ).unique().scalar_one_or_none()
+    if not pres:
+        raise HTTPException(status_code=404, detail="处方不存在")
+    if pres.doctor_id != user.id:
+        raise HTTPException(status_code=403, detail="无权查看")
+    from app.schemas.prescription import PrescriptionOut
+    return PrescriptionOut.model_validate(pres)
+
+
 @router.get("/prescriptions/{prescription_id}/review")
 async def get_review_result(
     prescription_id: int,
@@ -240,9 +262,14 @@ async def reopen_prescription(
     if not appt:
         raise HTTPException(status_code=404, detail="关联预约不存在")
 
+    # 保留历史审核记录，只重置审核状态
+    if pres.review_outcome and pres.review_outcome.value != "PENDING":
+        old_history = pres.review_detail or {}
+        old_history["previous_outcome"] = pres.review_outcome.value
+        old_history["previous_score"] = pres.review_score
+        pres.review_detail = old_history
     pres.review_outcome = None
     pres.review_score = None
-    pres.review_detail = None
 
     from app.tasks.review_tasks import run_ai_review
 
@@ -252,6 +279,22 @@ async def reopen_prescription(
         "id": pres.id,
         "status": "reopened",
         "block_count": appt.block_count,
+        "previous": {
+            "diagnosis": pres.diagnosis,
+            "chief_complaint": pres.chief_complaint,
+            "physical_exam": pres.physical_exam,
+            "notes": pres.notes or "",
+            "items": [
+                {
+                    "drug_name": i.drug_name,
+                    "dosage": i.dosage or "",
+                    "frequency": i.frequency or "",
+                    "duration": i.duration or "",
+                    "type": i.type,
+                }
+                for i in pres.items
+            ],
+        },
     }
 
 

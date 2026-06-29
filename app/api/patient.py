@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -182,7 +182,27 @@ async def create_appointment(
     schedule = result.scalar_one_or_none()
     if not schedule:
         raise HTTPException(status_code=404, detail="排班不存在")
-    if schedule.booked_count >= schedule.max_patients:
+    # 统计该排班当前有效预约数（不依赖 booked_count，避免计数器漂移）
+    active_statuses = [
+        AppointmentStatus.PENDING,
+        AppointmentStatus.TRIAGE,
+        AppointmentStatus.CONFIRMED,
+        AppointmentStatus.IN_CONSULTATION,
+        AppointmentStatus.PRESCRIPTION_REVIEW,
+        AppointmentStatus.DISPENSING,
+        AppointmentStatus.DISPENSED,
+        AppointmentStatus.RECOVERY,
+    ]
+    active_count_result = await db.execute(
+        select(func.count()).select_from(Appointment).where(
+            Appointment.doctor_id == req.doctor_id,
+            Appointment.scheduled_date == req.scheduled_date,
+            Appointment.period == req.period,
+            Appointment.status.in_(active_statuses),
+        )
+    )
+    active_count = active_count_result.scalar() or 0
+    if active_count >= schedule.max_patients:
         raise HTTPException(status_code=409, detail="该时段已约满")
 
     schedule.booked_count += 1
@@ -221,7 +241,7 @@ async def cancel_appointment(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """患者取消预约（仅 CONFIRMED 状态可取消）"""
+    """患者取消预约（CONFIRMED/PENDING/TRIAGE 状态可取消）"""
     result = await db.execute(
         select(Appointment).where(Appointment.id == appointment_id)
     )
@@ -230,8 +250,12 @@ async def cancel_appointment(
         raise HTTPException(status_code=404, detail="预约不存在")
     if appt.patient_id != user.id:
         raise HTTPException(status_code=403, detail="无权操作")
-    if appt.status not in (AppointmentStatus.CONFIRMED, AppointmentStatus.PENDING):
-        raise HTTPException(status_code=400, detail="仅待支付或已确认的预约可取消")
+    if appt.status not in (
+        AppointmentStatus.CONFIRMED,
+        AppointmentStatus.PENDING,
+        AppointmentStatus.TRIAGE,
+    ):
+        raise HTTPException(status_code=400, detail="仅待支付/预问诊/已确认的预约可取消")
 
     appt.status = AppointmentStatus.CANCELLED
     # 退款挂号费

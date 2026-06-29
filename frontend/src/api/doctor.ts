@@ -8,6 +8,8 @@ export const doctorApi = {
     appointment_id: number;
     items: { drug_name: string; dosage: string; frequency: string; duration?: string }[];
   }) => api.post("/doctor/prescriptions", data),
+  getPrescription: (prescriptionId: number) =>
+    api.get(`/doctor/prescriptions/${prescriptionId}`),
   getReview: (prescriptionId: number) =>
     api.get(`/doctor/prescriptions/${prescriptionId}/review`),
   reopenPrescription: (prescriptionId: number) =>

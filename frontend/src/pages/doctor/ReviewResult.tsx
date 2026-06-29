@@ -248,6 +248,32 @@ export default function ReviewResult() {
           </div>
         </details>
       )}
+
+      {/* 历史审核记录（重开方时可见上一轮驳回详情） */}
+      {detail?.history_a_conclusion && (
+        <details className="bg-red-50 rounded-2xl border-2 border-red-200 shadow-sm p-5">
+          <summary className="font-semibold text-red-700 cursor-pointer select-none">
+            🕐 查看上一轮被驳回的审核详情
+          </summary>
+          <p className="text-xs text-red-500 mt-1 mb-3">
+            上一轮结果：{detail.previous_outcome || "BLOCK"} · 安全评分 {detail.previous_score ?? "—"}/10
+          </p>
+          <div className="space-y-3">
+            {(["history_a_conclusion", "history_b_conclusion", "history_c_conclusion"] as const).map((key, i) => {
+              const label = ["Agent A · 审核官（初审处方）", "Agent B · 反驳官（挑战 A）", "Agent C · 裁判官（综合裁决）"][i];
+              if (!detail[key]) return null;
+              return (
+                <div key={key} className="bg-white rounded-xl border border-red-100 p-4">
+                  <h4 className="font-semibold text-gray-600 mb-2 text-sm">{label}</h4>
+                  <div className="text-sm text-gray-700">
+                    {formatAgentConclusion(detail[key])}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

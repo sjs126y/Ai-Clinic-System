@@ -23,7 +23,6 @@ def run_ai_review(self, prescription_id: int):
     from sqlalchemy.orm import joinedload
 
     async def _run():
-        await engine.dispose()  # 清 asyncpg 连接池，避免 event loop 冲突
         async with async_session() as db:
             pres = (
                 (
@@ -86,6 +85,20 @@ def run_ai_review(self, prescription_id: int):
 
             pres.review_outcome = ReviewOutcome(result["outcome"])
             pres.review_score = float(result["safety_score"])
+            # 如果是重审（之前有驳回记录），保留历史审核数据
+            old_detail = pres.review_detail or {}
+            if old_detail.get("previous_outcome"):
+                result["previous_outcome"] = old_detail.get("previous_outcome")
+                result["previous_score"] = old_detail.get("previous_score")
+                # 保留第一轮的 a/b/c 结论（用前缀标记）
+                if old_detail.get("a_conclusion"):
+                    result["history_a_conclusion"] = old_detail.get("a_conclusion")
+                if old_detail.get("b_conclusion"):
+                    result["history_b_conclusion"] = old_detail.get("b_conclusion")
+                if old_detail.get("c_conclusion"):
+                    result["history_c_conclusion"] = old_detail.get("c_conclusion")
+                if old_detail.get("agent_scores"):
+                    result["history_agent_scores"] = old_detail.get("agent_scores")
             pres.review_detail = result
 
             appt = (
@@ -254,7 +267,6 @@ def generate_recovery(self, appointment_id: int, prescription_id: int):
     from sqlalchemy.orm import joinedload
 
     async def _run():
-        await engine.dispose()  # 清 asyncpg 连接池，避免 event loop 冲突
         async with async_session() as db:
             pres = (
                 (

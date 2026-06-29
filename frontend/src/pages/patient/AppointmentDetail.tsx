@@ -289,6 +289,12 @@ export default function AppointmentDetail() {
 
       {/* Actions */}
       <div className="flex gap-3 flex-wrap">
+        {/* TRIAGE 状态 — 取消预问诊 */}
+        {d.status === "TRIAGE" && (
+          <button onClick={cancel} className="flex-1 border border-red-200 text-red-600 py-4 rounded-xl text-sm font-medium hover:bg-red-50 transition-colors">
+            取消预问诊
+          </button>
+        )}
         {/* 支付挂号费 — PENDING 状态 */}
         {d.status === "PENDING" && (
           <>
