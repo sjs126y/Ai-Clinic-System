@@ -53,6 +53,48 @@ async def list_today_appointments(
     return result.unique().scalars().all()
 
 
+@router.get("/appointments/{appointment_id}")
+async def get_appointment(
+    appointment_id: int,
+    user: User = Depends(require_role(UserRole.DOCTOR)),
+    db: AsyncSession = Depends(get_db),
+):
+    """获取单个预约详情（含处方和就诊记录）"""
+    result = await db.execute(
+        select(Appointment)
+        .options(
+            joinedload(Appointment.prescription).joinedload(Prescription.items),
+            joinedload(Appointment.patient),
+            joinedload(Appointment.department),
+            joinedload(Appointment.visit_record),
+        )
+        .where(Appointment.id == appointment_id)
+    )
+    appt = result.unique().scalar_one_or_none()
+    if not appt:
+        raise HTTPException(status_code=404, detail="预约不存在")
+    doctor_result = await db.execute(select(Doctor).where(Doctor.user_id == user.id))
+    doctor = doctor_result.scalar_one_or_none()
+    if not doctor or appt.doctor_id != doctor.id:
+        raise HTTPException(status_code=403, detail="非本人患者")
+
+    from app.models.visit_record import VisitRecord
+    from app.schemas.appointment import AppointmentDetailOut
+    data = AppointmentDetailOut.model_validate(appt).model_dump()
+    visit = (await db.execute(
+        select(VisitRecord).where(VisitRecord.appointment_id == appt.id)
+    )).scalar_one_or_none()
+    if visit:
+        data["visit_record"] = {
+            "id": visit.id,
+            "diagnosis": visit.diagnosis or "",
+            "chief_complaint": visit.chief_complaint or "",
+            "physical_exam": visit.physical_exam or "",
+            "notes": visit.notes or "",
+        }
+    return data
+
+
 @router.patch("/appointments/{appointment_id}/start-consultation")
 async def start_consultation(
     appointment_id: int,

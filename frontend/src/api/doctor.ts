@@ -2,6 +2,8 @@ import api from "./client";
 
 export const doctorApi = {
   getAppointments: () => api.get("/doctor/appointments"),
+  getAppointment: (appointmentId: number) =>
+    api.get(`/doctor/appointments/${appointmentId}`),
   startConsultation: (apptId: number) =>
     api.patch(`/doctor/appointments/${apptId}/start-consultation`),
   createPrescription: (data: {

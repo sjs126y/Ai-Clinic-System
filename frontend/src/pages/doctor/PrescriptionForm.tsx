@@ -204,28 +204,26 @@ export default function PrescriptionForm() {
     setLoadingPrevious(true);
     (async () => {
       try {
-        const r = await doctorApi.getAppointments();
-        const appt = (Array.isArray(r.data) ? r.data : []).find(
-          (a: any) => a.id === Number(apptId)
-        );
-        if (!cancelled && appt?.prescription?.id) {
-          const pr = await doctorApi.getPrescription(appt.prescription.id);
-          const prev = pr.data;
-          if (!cancelled) {
-            setDiagnosis(prev.diagnosis || "");
-            setChiefComplaint(prev.chief_complaint || "");
-            setPhysicalExam(prev.physical_exam || "");
-            setNotes(prev.notes || "");
-            if (prev.items?.length > 0) {
-              setItems(prev.items.map((i: any) => ({
-                type: i.type || "drug",
-                drug_name: i.drug_name || "",
-                dosage: i.dosage || "",
-                frequency: i.frequency || "",
-                duration: i.duration || "",
-                extra: i.extra || {},
-              })));
-            }
+        const r = await doctorApi.getAppointment(Number(apptId));
+        const appt = r.data;
+        const vr = appt?.visit_record;
+        const pres = appt?.prescription;
+        if (!cancelled) {
+          if (vr) {
+            setDiagnosis(vr.diagnosis || "");
+            setChiefComplaint(vr.chief_complaint || "");
+            setPhysicalExam(vr.physical_exam || "");
+            setNotes(vr.notes || "");
+          }
+          if (pres?.items?.length > 0) {
+            setItems(pres.items.map((i: any) => ({
+              type: i.type || "drug",
+              drug_name: i.drug_name || "",
+              dosage: i.dosage || "",
+              frequency: i.frequency || "",
+              duration: i.duration || "",
+              extra: i.extra || {},
+            })));
             setLoadedFromPrevious(true);
           }
         }

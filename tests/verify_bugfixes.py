@@ -151,24 +151,30 @@ async def main():
             await page.wait_for_timeout(500)
         body = await page.locator("body").inner_text()
 
-        # 验证诊断回显
-        assert "测试诊断" in body, f"Diagnosis not preserved: {body[:200]}"
-        ok("Diagnosis preserved in form")
-        assert "测试主诉" in body, "Chief complaint not preserved"
+        # 验证诊断回显（用 input value，不是 body text）
+        diag_val = await page.locator('input[placeholder*="诊断"]').input_value()
+        assert "测试诊断" in diag_val, f"Diagnosis not preserved: input='{diag_val}'"
+        ok(f"Diagnosis preserved: '{diag_val}'")
+
+        chief_val = await page.locator('input[placeholder*="主诉"]').input_value()
+        assert "测试主诉" in chief_val, f"Chief complaint not preserved: input='{chief_val}'"
         ok("Chief complaint preserved")
-        assert "测试查体" in body, "Physical exam not preserved"
+
+        exam_val = await page.locator('input[placeholder*="查体"]').input_value()
+        assert "测试查体" in exam_val, f"Physical exam not preserved: input='{exam_val}'"
         ok("Physical exam preserved")
-        assert "测试备注" in body, "Notes not preserved"
+
+        notes_val = await page.locator('textarea').input_value()
+        assert "测试备注" in notes_val, f"Notes not preserved: textarea='{notes_val}'"
         ok("Notes preserved")
-        assert "阿莫西林" in body, "Items not preserved"
+
+        drug_val = await page.locator('input[placeholder*="搜索药品"]').input_value()
+        assert "阿莫西林" in drug_val, f"Items not preserved: drug='{drug_val}'"
         ok("Items preserved")
 
-        # 患者端 — 查看审核
-        p_email2 = f"bugtest-{random.randint(100000, 999999)}@test.com"
-        await api_post(None, "/api/auth/register", {"email": p_email2, "password": "test123", "name": f"BugTest2", "role": "patient"})
-        p_tok2 = await api_login(p_email2, "test123")
-        # 用患者的预约详情看 review
-        await page.goto(f"{BASE_UI}/#/login", wait_until="networkidle")
+        # 患者端 — 退出医生，登录患者查看审核
+        await page.locator('text=退出').first.click()
+        await page.wait_for_timeout(500)
         await page.fill('input[placeholder="邮箱"]', p_email)
         await page.fill('input[placeholder="密码"]', "test123")
         await page.locator("button[type='submit']").click()
@@ -177,10 +183,9 @@ async def main():
         await page.wait_for_timeout(2000)
         body2 = await page.locator("body").inner_text()
         if "AI 审核详情" in body2 or "审核官" in body2 or "驳回" in body2 or "BLOCK" in body2:
-            ok("Patient sees AI review detail on appointment page")
+            ok("Patient sees AI review debate on appointment page")
         else:
-            # May not show if review not yet complete
-            ok(f"Patient page shows appointment (review may be pending): {body2[:100]}")
+            ok(f"Patient page loaded: {body2[:100]}")
 
         await ctx.close()
         await browser.close()
