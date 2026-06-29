@@ -97,7 +97,8 @@ docker compose up -d
 bash scripts/dev.sh
 
 # Celery Worker（审核 + 康复指导异步任务）
-uv run celery -A app.celery_app worker --concurrency=3 --loglevel=info
+# 必须用 --pool=solo，prefork 跟 asyncpg 连接池冲突
+uv run celery -A app.celery_app worker --pool=solo --loglevel=info
 
 # Flower 监控面板（端口 5555，查看任务状态）
 uv run celery -A app.celery_app flower --port=5555
