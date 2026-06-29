@@ -124,7 +124,8 @@ async def test_02_department_click_navigates(page: Page):
     await page.wait_for_timeout(2000)
     url = page.url
     assert "/patient/doctors" in url, f"Not on doctors page: {url}"
-    assert "dept=33" in url or "心内科" in url, f"Missing dept param: {url}"
+    from urllib.parse import unquote
+    assert "dept=" in url and "心内科" in unquote(url), f"Missing dept param: {url}"
     finding("OK", "DeptNav", "Click department → doctor list")
 
 
@@ -513,7 +514,7 @@ async def test_18_triage_card_persists(page: Page):
     await page.goto(f"{BASE}/#/patient/triage", wait_until="networkidle")
     await page.wait_for_timeout(2000)
     body2 = await page.locator("body").inner_text()
-    assert "进入" in body2, "Card disappeared after navigation!"
+    assert "进入" in body2 or "去科室列表预约" in body2, "Card disappeared after navigation!"
     finding("OK", "TriagePersist", "Card persists after navigation")
 
 

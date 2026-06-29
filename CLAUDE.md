@@ -56,11 +56,13 @@
 ## 工作习惯
 
 - **并行优先**：独立的 Bash/Read/Write/Edit 调用一次消息多发，不等结果就发下一个。只有后面的依赖前面的输出时才顺序等。几个独立的检查（health/git/config）一起发，一次往返搞定。
+- **后台任务不阻塞等**：耗时命令用 `run_in_background: true`，隔一阵用 `TaskOutput(block=false)` 看一眼就行，不要 `TaskOutput(block=true)` 死等。
 - 简洁，别过度设计
 - 一个文件尽量不超过 300 行
 - 类型标注完整
 - 关键逻辑写注释，不写废话注释
 - Agent 调用 LLM 时用异步，别阻塞
+- **别自作主张**：用户问什么答什么，不要用户问问题你跑去装软件。被拒了就停，别换方法强推。
 
 ## Git 规范
 
@@ -100,15 +102,16 @@ uv run celery -A app.celery_app worker --concurrency=3 --loglevel=info
 # Flower 监控面板（端口 5555，查看任务状态）
 uv run celery -A app.celery_app flower --port=5555
 
-# 前端 (端口 5173，Vite proxy → 8002)
+# 前端 (端口 5174，Vite proxy → 8002)
 cd frontend && npm run dev
 ```
 
 **注意**：改代码后手动重启。Vite 端口自适应（5173 被占自动换 5174）。
+**WSL**：5173 被 Windows 宿主持有（ss/lsof 看不到），Vite 必然跳到 5174。所有测试已统一用 5174。
 
 ## 前端调试
 
-项目配置了 MCP 浏览器工具（`.mcp.json`）：`claude-eyes`（截图/console/交互）+ `playwright-react-debug-mcp`（React 组件树/props/state/性能）。**重构 session 会自动加载。**
+项目配置了 MCP 浏览器工具（`.mcp.json`）：`claude-eyes`（截图/console/交互）+ `playwright-react-debug-mcp`（React 组件树/props/state/性能）+ `playwright`（`@playwright/mcp`，必须 `--browser chromium`，不能用默认 chrome channel，因为 WSL 没装系统 Chrome）。**修改 `.mcp.json` 后需重启 session 生效。**
 
 ### 调试原则
 

@@ -327,8 +327,8 @@ async def test_full_pipeline():
         ctx = await browser.new_context(viewport={"width": 1440, "height": 900})
         page = await ctx.new_page()
 
-        # Patient checks appointment detail
-        await ui_login(page, "patient@clinic.ai")
+        # Patient checks appointment detail (use the pipeline's own patient)
+        await ui_login(page, patient_email, "test123")
         await page.goto(
             f"{BASE_UI}/#/patient/appointments/{appt_id}", wait_until="networkidle"
         )
