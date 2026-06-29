@@ -198,7 +198,16 @@ export default function PrescriptionForm() {
   const [loadedFromPrevious, setLoadedFromPrevious] = useState(false);
   const [loadingPrevious, setLoadingPrevious] = useState(true);
 
-  // 如果是重开方（appt 已有处方），加载历史诊断和医嘱
+  const draftKey = `rx-draft-${apptId}`;
+
+  // 自动保存草稿到 localStorage（加载中或已有服务端数据时跳过）
+  useEffect(() => {
+    if (loadingPrevious || loadedFromPrevious) return;
+    const draft = JSON.stringify({ diagnosis, chiefComplaint, physicalExam, notes, items });
+    localStorage.setItem(draftKey, draft);
+  }, [diagnosis, chiefComplaint, physicalExam, notes, items, draftKey, loadingPrevious, loadedFromPrevious]);
+
+  // 加载已有数据（从 API 或 localStorage draft）
   useEffect(() => {
     let cancelled = false;
     setLoadingPrevious(true);
@@ -208,12 +217,26 @@ export default function PrescriptionForm() {
         const appt = r.data;
         const vr = appt?.visit_record;
         const pres = appt?.prescription;
+
         if (!cancelled) {
-          if (vr) {
+          if (vr?.diagnosis || vr?.chief_complaint || vr?.physical_exam) {
             setDiagnosis(vr.diagnosis || "");
             setChiefComplaint(vr.chief_complaint || "");
             setPhysicalExam(vr.physical_exam || "");
             setNotes(vr.notes || "");
+          } else {
+            // 无服务端数据，尝试 localStorage draft
+            const raw = localStorage.getItem(draftKey);
+            if (raw) {
+              try {
+                const draft = JSON.parse(raw);
+                setDiagnosis(draft.diagnosis || "");
+                setChiefComplaint(draft.chiefComplaint || "");
+                setPhysicalExam(draft.physicalExam || "");
+                setNotes(draft.notes || "");
+                if (draft.items?.length > 0) setItems(draft.items);
+              } catch { localStorage.removeItem(draftKey); }
+            }
           }
           if (pres?.items?.length > 0) {
             setItems(pres.items.map((i: any) => ({
@@ -227,7 +250,7 @@ export default function PrescriptionForm() {
             setLoadedFromPrevious(true);
           }
         }
-      } catch { /* no existing data, start fresh */ }
+      } catch { /* start fresh */ }
       if (!cancelled) setLoadingPrevious(false);
     })();
     return () => { cancelled = true; };
@@ -265,6 +288,7 @@ export default function PrescriptionForm() {
           })),
       };
       const r = await doctorApi.createPrescription(body);
+      localStorage.removeItem(draftKey);
       nav(`/doctor/review/${r.data.id}`);
     } catch (e: any) {
       setError(e?.response?.data?.detail || "提交失败");

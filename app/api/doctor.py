@@ -145,38 +145,62 @@ async def create_prescription(
         raise HTTPException(status_code=403, detail="非本人患者")
 
     existing = await db.execute(
-        select(Prescription).where(Prescription.appointment_id == appt.id)
+        select(Prescription).options(joinedload(Prescription.items))
+        .where(Prescription.appointment_id == appt.id)
     )
-    if existing.scalar_one_or_none():
+    old_pres = existing.unique().scalar_one_or_none()
+
+    # 重开方：复用已有处方，更新医嘱项
+    if old_pres and not old_pres.review_outcome:
+        # 清除旧医嘱项
+        for item in list(old_pres.items):
+            await db.delete(item)
+        await db.flush()
+        pres = old_pres
+        visit = None  # 已有 visit_record，不重复创建
+    elif old_pres:
         raise HTTPException(
             status_code=409, detail="该预约已有处方，如需重开请走重开流程"
         )
+    else:
+        pres = None
+        visit = None
 
-    # 创建就诊记录
-    visit = VisitRecord(
-        appointment_id=appt.id,
-        doctor_id=user.id,
-        patient_id=appt.patient_id,
-        diagnosis=req.diagnosis,
-        chief_complaint=req.chief_complaint,
-        physical_exam=req.physical_exam,
+    # 创建或更新就诊记录
+    if visit is not False:  # None = 需要创建, False = 跳过
+        existing_visit = await db.execute(
+            select(VisitRecord).where(VisitRecord.appointment_id == appt.id)
+        )
+        visit = existing_visit.scalar_one_or_none()
+        if visit:
+            visit.diagnosis = req.diagnosis
+            visit.chief_complaint = req.chief_complaint
+            visit.physical_exam = req.physical_exam
+            visit.notes = req.notes
+        else:
+            visit = VisitRecord(
+                appointment_id=appt.id,
+                doctor_id=user.id,
+                patient_id=appt.patient_id,
+                diagnosis=req.diagnosis,
+                chief_complaint=req.chief_complaint,
+                physical_exam=req.physical_exam,
         notes=req.notes,
     )
-    db.add(visit)
     await db.flush()
 
-    prescription = Prescription(
-        appointment_id=appt.id,
-        doctor_id=user.id,
-        patient_id=appt.patient_id,
-    )
-    db.add(prescription)
-    prescription.items = []  # 初始化，阻止后续赋值触发 lazy load
-    await db.flush()
+    if pres is None:
+        pres = Prescription(
+            appointment_id=appt.id,
+            doctor_id=user.id,
+            patient_id=appt.patient_id,
+        )
+        db.add(pres)
+        await db.flush()
 
     for item in req.items:
         pi = PrescriptionItem(
-            prescription_id=prescription.id,
+            prescription_id=pres.id,
             drug_name=item.drug_name,
             dosage=item.dosage,
             frequency=item.frequency,
@@ -193,7 +217,7 @@ async def create_prescription(
     result = await db.execute(
         select(Prescription)
         .options(joinedload(Prescription.items))
-        .where(Prescription.id == prescription.id)
+        .where(Prescription.id == pres.id)
     )
     full_prescription = result.unique().scalar_one()
 
