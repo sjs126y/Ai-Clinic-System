@@ -196,38 +196,41 @@ export default function PrescriptionForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [loadedFromPrevious, setLoadedFromPrevious] = useState(false);
+  const [loadingPrevious, setLoadingPrevious] = useState(true);
 
-  // 如果是重开方（appt 已有 BLOCKED 处方），加载历史诊断和医嘱
+  // 如果是重开方（appt 已有处方），加载历史诊断和医嘱
   useEffect(() => {
     let cancelled = false;
+    setLoadingPrevious(true);
     (async () => {
       try {
         const r = await doctorApi.getAppointments();
         const appt = (Array.isArray(r.data) ? r.data : []).find(
           (a: any) => a.id === Number(apptId)
         );
-        if (!appt || !appt.prescription?.id) return;
-        // 获取已有的处方详情
-        const pr = await doctorApi.getPrescription(appt.prescription.id);
-        const prev = pr.data;
-        if (!cancelled) {
-          setDiagnosis(prev.diagnosis || "");
-          setChiefComplaint(prev.chief_complaint || "");
-          setPhysicalExam(prev.physical_exam || "");
-          setNotes(prev.notes || "");
-          if (prev.items?.length > 0) {
-            setItems(prev.items.map((i: any) => ({
-              type: i.type || "drug",
-              drug_name: i.drug_name || "",
-              dosage: i.dosage || "",
-              frequency: i.frequency || "",
-              duration: i.duration || "",
-              extra: i.extra || {},
-            })));
+        if (!cancelled && appt?.prescription?.id) {
+          const pr = await doctorApi.getPrescription(appt.prescription.id);
+          const prev = pr.data;
+          if (!cancelled) {
+            setDiagnosis(prev.diagnosis || "");
+            setChiefComplaint(prev.chief_complaint || "");
+            setPhysicalExam(prev.physical_exam || "");
+            setNotes(prev.notes || "");
+            if (prev.items?.length > 0) {
+              setItems(prev.items.map((i: any) => ({
+                type: i.type || "drug",
+                drug_name: i.drug_name || "",
+                dosage: i.dosage || "",
+                frequency: i.frequency || "",
+                duration: i.duration || "",
+                extra: i.extra || {},
+              })));
+            }
+            setLoadedFromPrevious(true);
           }
-          setLoadedFromPrevious(true);
         }
       } catch { /* no existing data, start fresh */ }
+      if (!cancelled) setLoadingPrevious(false);
     })();
     return () => { cancelled = true; };
   }, [apptId]);
@@ -270,6 +273,17 @@ export default function PrescriptionForm() {
       setLoading(false);
     }
   };
+
+  if (loadingPrevious) return (
+    <div className="max-w-3xl mx-auto text-center py-16">
+      <div className="inline-flex gap-1 mb-4">
+        <span className="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce" />
+        <span className="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+        <span className="w-2.5 h-2.5 bg-blue-500 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+      </div>
+      <p className="text-gray-500 text-sm">加载就诊记录...</p>
+    </div>
+  );
 
   return (
     <div className="max-w-3xl mx-auto">
