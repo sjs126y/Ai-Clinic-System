@@ -6,7 +6,7 @@ import asyncio
 import logging
 
 from app.celery_app import celery as app
-from app.database import async_session
+from app.database import async_session, engine
 
 _log = logging.getLogger(__name__)
 
@@ -23,6 +23,7 @@ def run_ai_review(self, prescription_id: int):
     from sqlalchemy.orm import joinedload
 
     async def _run():
+        await engine.dispose()  # 清 asyncpg 连接池，避免 event loop 冲突
         async with async_session() as db:
             pres = (
                 (
@@ -253,6 +254,7 @@ def generate_recovery(self, appointment_id: int, prescription_id: int):
     from sqlalchemy.orm import joinedload
 
     async def _run():
+        await engine.dispose()  # 清 asyncpg 连接池，避免 event loop 冲突
         async with async_session() as db:
             pres = (
                 (

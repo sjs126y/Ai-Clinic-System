@@ -269,7 +269,7 @@ async def dispense_appointment(
         .options(joinedload(Appointment.prescription).joinedload(Prescription.items))
         .where(Appointment.id == appointment_id)
     )
-    appt = result.scalar_one_or_none()
+    appt = result.unique().scalar_one_or_none()
     if not appt:
         raise HTTPException(status_code=404, detail="预约不存在")
     if appt.status != AppointmentStatus.DISPENSING:
