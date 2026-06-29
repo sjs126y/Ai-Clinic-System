@@ -40,24 +40,25 @@ class ReviewAdapter:
             f"- [{r['severity']}] {r['drugs']}: {r['text']}" for r in rag_context
         )
 
-        # ── Phase 1: Agent A 初审 ──
+        # ── Phase 1: Agent A + Agent B 并行 ──
         a_prompt = REVIEWER_A_PROMPT.format(
             rag_context=rag_text or "无相关知识检索结果",
             patient_info=json.dumps(patient_info, ensure_ascii=False),
         )
-        a_result = await self._call_reviewer(
-            "reviewer_a", a_prompt, f"请审核以下处方：\n{prescription_text}"
-        )
-
-        # ── Phase 2: Agent B 反驳 A ──
         b_prompt = REVIEWER_B_PROMPT.format(
-            a_conclusion=json.dumps(a_result, ensure_ascii=False, indent=2),
-        )
-        b_result = await self._call_reviewer(
-            "reviewer_b", b_prompt, f"请针对 A 的结论进行反驳。A 的结论已附在 system prompt 中。"
+            rag_context=rag_text or "无相关知识检索结果",
+            prescription_info=prescription_text,
+            a_conclusion="Agent A 正在并行审核中，请独立完成你的审核",
         )
 
-        # ── Phase 3: Agent C 裁判（依赖 A+B）──
+        a_result, b_result = await asyncio.gather(
+            self._call_reviewer(
+                "reviewer_a", a_prompt, f"请审核以下处方：\n{prescription_text}"
+            ),
+            self._call_reviewer("reviewer_b", b_prompt, "请独立审核以上处方"),
+        )
+
+        # ── Phase 2: Agent C 裁判（依赖 A+B）──
         c_result = await self._call_reviewer(
             "reviewer_c",
             REVIEWER_C_PROMPT.format(
@@ -68,7 +69,7 @@ class ReviewAdapter:
             "请做出最终裁决",
         )
 
-        # ── Phase 4: 互评并行（依赖 C）──
+        # ── Phase 3: 互评并行（依赖 C）──
         score_a, score_b = await asyncio.gather(
             self._score("Agent A", a_result, c_result, prescription_text),
             self._score("Agent B", b_result, c_result, prescription_text),
