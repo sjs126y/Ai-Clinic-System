@@ -180,8 +180,20 @@ async def get_prescription(
         raise HTTPException(status_code=404, detail="处方不存在")
     if pres.doctor_id != user.id:
         raise HTTPException(status_code=403, detail="无权查看")
+    # 加载关联的就诊记录（诊断/主诉/查体/备注）
+    from app.models.visit_record import VisitRecord
+    visit = (await db.execute(
+        select(VisitRecord).where(VisitRecord.appointment_id == pres.appointment_id)
+    )).scalar_one_or_none()
     from app.schemas.prescription import PrescriptionOut
-    return PrescriptionOut.model_validate(pres)
+    result = PrescriptionOut.model_validate(pres)
+    merged = result.model_dump()
+    if visit:
+        merged["diagnosis"] = visit.diagnosis
+        merged["chief_complaint"] = visit.chief_complaint
+        merged["physical_exam"] = visit.physical_exam
+        merged["notes"] = visit.notes
+    return merged
 
 
 @router.get("/prescriptions/{prescription_id}/review")
@@ -248,7 +260,7 @@ async def reopen_prescription(
             .options(joinedload(Prescription.items))
             .where(Prescription.id == prescription_id)
         )
-    ).scalar_one_or_none()
+    ).unique().scalar_one_or_none()
     if not pres:
         raise HTTPException(status_code=404, detail="处方不存在")
     if pres.doctor_id != user.id:
@@ -261,6 +273,12 @@ async def reopen_prescription(
     ).scalar_one_or_none()
     if not appt:
         raise HTTPException(status_code=404, detail="关联预约不存在")
+
+    # 加载就诊记录获取诊断/主诉/查体/备注
+    from app.models.visit_record import VisitRecord
+    visit = (await db.execute(
+        select(VisitRecord).where(VisitRecord.appointment_id == appt.id)
+    )).scalar_one_or_none()
 
     # 保留历史审核记录，只重置审核状态
     if pres.review_outcome and pres.review_outcome.value != "PENDING":
@@ -280,10 +298,10 @@ async def reopen_prescription(
         "status": "reopened",
         "block_count": appt.block_count,
         "previous": {
-            "diagnosis": pres.diagnosis,
-            "chief_complaint": pres.chief_complaint,
-            "physical_exam": pres.physical_exam,
-            "notes": pres.notes or "",
+            "diagnosis": visit.diagnosis or "" if visit else "",
+            "chief_complaint": visit.chief_complaint or "" if visit else "",
+            "physical_exam": visit.physical_exam or "" if visit else "",
+            "notes": visit.notes or "" if visit else "",
             "items": [
                 {
                     "drug_name": i.drug_name,
