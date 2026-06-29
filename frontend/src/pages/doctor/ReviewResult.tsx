@@ -168,7 +168,7 @@ export default function ReviewResult() {
                 )}
                 {detail?.b_conclusion && (
                   <div className="bg-white rounded-lg p-3">
-                    <p className="text-xs text-gray-400 mb-1">Agent B（反驳官）挑战</p>
+                    <p className="text-xs text-gray-400 mb-1">Agent B（审核官）独立审查</p>
                     {formatAgentConclusion(detail.b_conclusion)}
                   </div>
                 )}
@@ -206,7 +206,7 @@ export default function ReviewResult() {
           <div className="grid grid-cols-2 gap-3">
             {data.agent_scores.map((s: any, i: number) => (
               <div key={i} className="border border-gray-200 rounded-xl p-4">
-                <p className="font-semibold text-gray-700 mb-2">Agent {s.agent_role} ({s.agent_role === "A" ? "审核官" : "反驳官"})</p>
+                <p className="font-semibold text-gray-700 mb-2">Agent {s.agent_role} ({s.agent_role === "A" ? "审核官" : "审核官(B)"})</p>
                 <div className="space-y-1 text-sm">
                   <div className="flex justify-between">
                     <span className="text-gray-500">命中率</span>
@@ -233,7 +233,7 @@ export default function ReviewResult() {
           <summary className="font-semibold text-gray-700 cursor-pointer select-none">查看三辩完整过程（默认展开）</summary>
           <div className="mt-4 space-y-4">
             {(["a_conclusion", "b_conclusion", "c_conclusion"] as const).map((key, i) => {
-              const label = ["Agent A · 审核官（初审处方）", "Agent B · 反驳官（挑战 A）", "Agent C · 裁判官（综合裁决）"][i];
+              const label = ["Agent A · 审核官（初审处方）", "Agent B · 审核官（独立审查）", "Agent C · 裁判官（综合裁决）"][i];
               const bg = ["bg-blue-50 border-blue-100", "bg-amber-50 border-amber-100", "bg-purple-50 border-purple-100"][i];
               if (!detail[key]) return null;
               return (
@@ -260,7 +260,7 @@ export default function ReviewResult() {
           </p>
           <div className="space-y-3">
             {(["history_a_conclusion", "history_b_conclusion", "history_c_conclusion"] as const).map((key, i) => {
-              const label = ["Agent A · 审核官（初审处方）", "Agent B · 反驳官（挑战 A）", "Agent C · 裁判官（综合裁决）"][i];
+              const label = ["Agent A · 审核官（初审处方）", "Agent B · 审核官（独立审查）", "Agent C · 裁判官（综合裁决）"][i];
               if (!detail[key]) return null;
               return (
                 <div key={key} className="bg-white rounded-xl border border-red-100 p-4">
