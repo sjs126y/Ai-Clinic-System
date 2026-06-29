@@ -133,7 +133,8 @@ function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
           className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
           placeholder={item.type === "drug" ? "搜索药品名..." : item.type === "infusion" ? "搜索药品/液体名..." : item.type === "exam" ? "搜索检查项目..." : item.type === "therapy" ? "搜索治疗项目..." : "搜索转诊科室..."}
           value={query}
-          onChange={e => { setQuery(e.target.value); onUpdate(index, "drug_name", e.target.value); doSearch(e.target.value); }}
+          onChange={e => { setQuery(e.target.value); doSearch(e.target.value); }}
+          onBlur={() => { if (!open && query.trim()) onUpdate(index, "drug_name", query.trim()); }}
           onFocus={() => { if (results.length > 0) setOpen(true); }}
           onKeyDown={handleKey}
         />

@@ -229,8 +229,8 @@ export default function ReviewResult() {
 
       {/* Three-agent debate details — formatted, no raw JSON */}
       {detail && (
-        <details className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-          <summary className="font-semibold text-gray-700 cursor-pointer select-none">查看三辩完整过程</summary>
+        <details open className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+          <summary className="font-semibold text-gray-700 cursor-pointer select-none">查看三辩完整过程（默认展开）</summary>
           <div className="mt-4 space-y-4">
             {(["a_conclusion", "b_conclusion", "c_conclusion"] as const).map((key, i) => {
               const label = ["Agent A · 审核官（初审处方）", "Agent B · 反驳官（挑战 A）", "Agent C · 裁判官（综合裁决）"][i];

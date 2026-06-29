@@ -23,7 +23,6 @@ def run_ai_review(self, prescription_id: int):
     from sqlalchemy.orm import joinedload
 
     async def _run():
-        await engine.dispose()  # clear stale asyncpg connections
         async with async_session() as db:
             pres = (
                 (
@@ -268,7 +267,6 @@ def generate_recovery(self, appointment_id: int, prescription_id: int):
     from sqlalchemy.orm import joinedload
 
     async def _run():
-        await engine.dispose()  # clear stale asyncpg connections
         async with async_session() as db:
             pres = (
                 (

@@ -34,24 +34,19 @@ REVIEWER_A_PROMPT = """你是处方审核专家（审核官 Agent A）。你的�
 ```
 """
 
-REVIEWER_B_PROMPT = """你是处方审核辩论专家（反驳官 Agent B）。你的任务是挑战 Agent A 的审核结论。
+REVIEWER_B_PROMPT = """你是处方审核辩论专家（反驳官 Agent B）。你的唯一任务是挑战 Agent A 的审核结论。
 
-## 你的角色
+## 重要规则
+- 你只能基于 A 的结论进行反驳，不要自己重新审查处方
 - 找出 A 可能遗漏的问题（假阴性）
-- 挑战 A 中你认为过度保守或不准确的判断（假阳性）
-- 补充 A 未考虑的角度
-
-## 参考知识
-检索到的药品相互作用知识：
-{rag_context}
-
-## 处方信息
-{prescription_info}
+- 挑战 A 中过度保守或不准确的判断（假阳性）
+- 不要重复 A 已经正确指出的问题
 
 ## Agent A 的审核结论
 {a_conclusion}
 
 ## 输出格式
+请严格按以下 JSON 格式输出：
 ```json
 {{
   "challenges": [
