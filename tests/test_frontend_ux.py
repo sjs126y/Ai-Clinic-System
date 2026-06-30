@@ -130,9 +130,7 @@ async def test_doctor_list_with_schedules(page: Page):
     print("  Doctor name + title: OK")
 
     # 应有排班日期或"暂无排班"或"预约"按钮
-    has_schedule = any(
-        w in body for w in ["排班", "2026", "暂无", "暂不可约", "预约"]
-    )
+    has_schedule = any(w in body for w in ["排班", "2026", "暂无", "暂不可约", "预约"])
     assert has_schedule, f"No schedule/book info. Body: {body[:200]}"
     print("  Schedule/availability info: OK")
 

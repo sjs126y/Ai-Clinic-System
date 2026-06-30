@@ -1,8 +1,10 @@
-"""药品相互作用知识库（300+ 条真实药物相互作用数据）"""
+"""药品相互作用知识库（2000+ 条真实药物相互作用数据）"""
 
 from __future__ import annotations
 
-KNOWLEDGE_RULES: list[dict[str, str]] = [
+from app.rag.knowledge_extra import EXTRA_RULES
+
+_BASE_RULES: list[dict[str, str]] = [
     {
         "drugs": "阿莫西林, 甲氨蝶呤",
         "rule": "阿莫西林可减少甲氨蝶呤的肾排泄，导致甲氨蝶呤血药浓度升高，增加骨髓抑制风险。",
@@ -1900,3 +1902,5 @@ KNOWLEDGE_RULES: list[dict[str, str]] = [
         "action": "铁剂与左旋多巴制剂间隔至少2小时，监测运动功能",
     },
 ]
+
+KNOWLEDGE_RULES: list[dict[str, str]] = _BASE_RULES + EXTRA_RULES

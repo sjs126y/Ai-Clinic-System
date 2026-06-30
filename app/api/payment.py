@@ -73,17 +73,19 @@ async def create_payment(
             status_code=400, detail="type 必须是 registration 或 medicine"
         )
 
-    # 防重复：同一预约+类型已有未支付单
+    # 防重复：同一预约+类型已有未完成/已支付单（失败/退款可重试）
     existing = await db.execute(
         select(Payment).where(
             Payment.appointment_id == req.appointment_id,
             Payment.type == ptype,
-            Payment.status == PaymentStatus.PENDING,
+            Payment.status.in_(
+                (PaymentStatus.PENDING, PaymentStatus.PAID)
+            ),
         )
     )
     if existing.scalar_one_or_none():
         raise HTTPException(
-            status_code=409, detail="该费用已有待支付订单，请勿重复创建"
+            status_code=409, detail="该费用已存在支付单，请勿重复创建"
         )
 
     # 创建支付记录
@@ -105,6 +107,7 @@ async def create_payment(
 
     # 把 pay_url 附在返回里
     result = PaymentOut.model_validate(payment)
+    result.pay_url = order["pay_url"]
     return result
 
 
@@ -145,9 +148,11 @@ async def payment_callback(
         # 药费支付成功 → 推送状态到 DISPENSED
         if payment.type == PaymentType.MEDICINE:
             appt = await db.execute(
-                select(Appointment).where(Appointment.id == payment.appointment_id)
+                select(Appointment)
+                .options(joinedload(Appointment.prescription))
+                .where(Appointment.id == payment.appointment_id)
             )
-            appt_obj = appt.scalar_one_or_none()
+            appt_obj = appt.unique().scalar_one_or_none()
             if appt_obj and appt_obj.status == AppointmentStatus.DISPENSING:
                 appt_obj.status = AppointmentStatus.DISPENSED
                 # 触发康复指导

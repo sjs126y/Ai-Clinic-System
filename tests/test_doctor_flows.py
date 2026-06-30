@@ -13,14 +13,10 @@
 
 from __future__ import annotations
 
-import asyncio
-import random
-import string
-
 import pytest
 from playwright.async_api import async_playwright, Browser, Page
 
-BASE = "http://localhost:5173"
+BASE = "http://localhost:5174"
 
 FINDINGS: list[tuple[str, str, str]] = []
 
@@ -44,8 +40,6 @@ async def browser():
 
 # ── 共享登录态，25个测试只登一次，避免429限流 ──
 
-_AUTH_STATES: dict[str, dict] = {}
-
 
 @pytest.fixture(scope="module")
 async def _auth_state_张心远(browser: Browser):
@@ -55,7 +49,6 @@ async def _auth_state_张心远(browser: Browser):
     await login_as(pg, "d_张心远@clinic.ai")
     state = await ctx.storage_state()
     await ctx.close()
-    _AUTH_STATES["张心远"] = state
     return state
 
 
@@ -67,20 +60,35 @@ async def _auth_state_郑巧玲(browser: Browser):
     await login_as(pg, "d_郑巧玲@clinic.ai")
     state = await ctx.storage_state()
     await ctx.close()
-    _AUTH_STATES["郑巧玲"] = state
     return state
 
 
 @pytest.fixture
-async def page(browser: Browser, request):
-    """每个测试独立 context，复用已登录的 storage state"""
-    # 使用张心远作为默认登录态
-    auth_fixture = "_auth_state_张心远"
-    if "empty" in request.node.name:
-        auth_fixture = "_auth_state_郑巧玲"
-    state = request.getfixturevalue(auth_fixture)
+async def page(browser: Browser, _auth_state_张心远: dict):
+    """每个测试独立 context，复用已登录的 storage state（张心远）"""
     ctx = await browser.new_context(
-        storage_state=state, viewport={"width": 1440, "height": 900}
+        storage_state=_auth_state_张心远, viewport={"width": 1440, "height": 900}
+    )
+    pg = await ctx.new_page()
+    errors: list[str] = []
+    pg.on(
+        "console",
+        lambda m: errors.append(f"[{m.type}] {m.text}") if m.type == "error" else None,
+    )
+    pg.on("pageerror", lambda e: errors.append(f"[PAGE] {e.message}"))
+    yield pg
+    if errors:
+        print(f"  Console errors ({len(errors)}):")
+        for e in errors[:10]:
+            print(f"    {e[:150]}")
+    await ctx.close()
+
+
+@pytest.fixture
+async def page_empty(browser: Browser, _auth_state_郑巧玲: dict):
+    """每个测试独立 context，复用已登录的 storage state（郑巧玲，空数据医生）"""
+    ctx = await browser.new_context(
+        storage_state=_auth_state_郑巧玲, viewport={"width": 1440, "height": 900}
     )
     pg = await ctx.new_page()
     errors: list[str] = []
@@ -100,7 +108,8 @@ async def page(browser: Browser, request):
 async def login_as(page: Page, email: str, password: str = "123456"):
     """通用登录 — 仅用于 auth_state fixture，普通测试不再调用"""
     page.set_default_timeout(15000)
-    await page.goto(f"{BASE}/#/login", wait_until="networkidle")
+    # Vite HMR websocket 会阻止 networkidle，用 load 更稳
+    await page.goto(f"{BASE}/#/login", wait_until="load")
     await page.fill('input[placeholder="邮箱"]', email)
     await page.fill('input[placeholder="密码"]', password)
     await page.click('button[type="submit"]')
@@ -113,14 +122,14 @@ async def login_as(page: Page, email: str, password: str = "123456"):
 
 async def login_doctor(page: Page):
     """已预登录，直接导航到 Dashboard"""
-    await page.goto(f"{BASE}/#/doctor/dashboard", wait_until="networkidle")
+    await page.goto(f"{BASE}/#/doctor/dashboard", wait_until="load")
     await page.wait_for_timeout(500)
     assert "/doctor" in page.url, f"Not on doctor page: {page.url}"
 
 
 async def login_doctor_empty(page: Page):
     """已预登录（郑巧玲），直接导航到 Dashboard"""
-    await page.goto(f"{BASE}/#/doctor/dashboard", wait_until="networkidle")
+    await page.goto(f"{BASE}/#/doctor/dashboard", wait_until="load")
     await page.wait_for_timeout(500)
     assert "/doctor" in page.url, f"Not on doctor page: {page.url}"
 
@@ -156,11 +165,11 @@ async def test_02_dashboard_layout(page: Page):
 
 
 @pytest.mark.asyncio
-async def test_03_dashboard_empty_state(page: Page):
+async def test_03_dashboard_empty_state(page_empty: Page):
     """无预约医生的Dashboard显示空状态"""
-    await login_doctor_empty(page)
-    await page.wait_for_timeout(1500)
-    body = await page.locator("body").inner_text()
+    await login_doctor(page_empty)
+    await page_empty.wait_for_timeout(1500)
+    body = await page_empty.locator("body").inner_text()
 
     # 空状态应该有提示或显示 0 位患者
     has_empty = "暂无患者" in body or "0 位患者" in body or "暂无患者预约" in body
@@ -611,7 +620,7 @@ async def test_17_double_click_submit(page: Page):
     await page.wait_for_timeout(2000)
 
     # Check that we didn't crash or get duplicate submissions
-    body = await page.locator("body").inner_text()
+    _ = await page.locator("body").inner_text()
     finding("OK", "DblClick", "Double-click submit no crash")
 
 
@@ -799,7 +808,7 @@ async def test_99_report():
         "uvicorn: patient schedules?days=N 500",
     ]
     print(f"\n  CRIT: {len(crits)} | WARN: {len(warns)} | OK: {len(oks)}")
-    print(f"  Known blockers (need write-CC fix):")
+    print("  Known blockers (need write-CC fix):")
     for b in blocked:
         print(f"    🔴 {b}")
     FINDINGS.clear()

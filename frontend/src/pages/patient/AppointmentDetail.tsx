@@ -234,7 +234,7 @@ export default function AppointmentDetail() {
               );
             })}
           </div>
-          {d.prescription.review_outcome && (
+          {d.prescription && d.prescription.review_outcome && (
             <div>
               <p className={`text-sm mt-3 px-3 py-2 rounded-lg ${d.prescription.review_outcome === "NORMAL" ? "bg-green-50 text-green-700" : d.prescription.review_outcome === "WARNING" ? "bg-yellow-50 text-yellow-700" : "bg-red-50 text-red-700"}`}>
                 AI 审核：{d.prescription.review_outcome}{d.prescription.review_score != null ? ` (${d.prescription.review_score}/10)` : ""}
@@ -246,8 +246,9 @@ export default function AppointmentDetail() {
                   <div className="mt-2 space-y-2 text-xs">
                     {(["a_conclusion", "b_conclusion", "c_conclusion"] as const).map((key, i) => {
                       const labels = ["审核官初审", "反驳官挑战", "裁判官裁决"];
-                      if (!d.prescription.review_detail[key]) return null;
-                      const data = d.prescription.review_detail[key];
+                      const pres = d.prescription;
+                      if (!pres?.review_detail?.[key]) return null;
+                      const data = pres.review_detail[key];
                       const issues = data?.issues || data?.findings || [];
                       const summary = data?.summary || data?.conclusion || "";
                       const risk = data?.risk_level || data?.risk || "";

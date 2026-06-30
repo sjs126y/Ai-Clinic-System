@@ -9,6 +9,7 @@ build/
 .env
 .env.local
 .env.*.local
+.env.docker
 
 # Virtual env
 .venv/
@@ -46,3 +47,10 @@ cc_sessions_backups/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local runtime / session
+.kimi-code/
+.playwright-mcp/
+
+# Test artifacts
+tests/screenshots/

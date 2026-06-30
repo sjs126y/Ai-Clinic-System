@@ -34,11 +34,6 @@ export default function Dashboard() {
     return () => clearInterval(timer);
   }, []);
 
-  const act = async (fn: () => Promise<any>, label: string) => {
-    try { await fn(); setMsg(`操作成功：${label}`); load(); }
-    catch { setMsg(`操作失败：${label}`); }
-  };
-
   const urgencyBadge = (u: string) => {
     if (u === "emergency") return "bg-red-100 text-red-700";
     if (u === "high") return "bg-orange-100 text-orange-700";
@@ -162,7 +157,7 @@ export default function Dashboard() {
                   )}
                   {a.status === "IN_CONSULTATION" && (
                     <div className="flex flex-col gap-1">
-                      {a.block_count > 0 && a.prescription?.id && (
+                      {a.prescription?.review_outcome === "BLOCK" && (
                         <Link
                           to={`/doctor/review/${a.prescription.id}`}
                           className="border border-red-200 text-red-600 px-4 py-2 rounded-xl text-sm hover:bg-red-50 transition-colors text-center"

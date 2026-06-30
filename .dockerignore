@@ -1,0 +1,42 @@
+.git
+.github
+.gitignore
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.ruff_cache
+.mypy_cache
+
+# 前端构建产物和依赖
+frontend/node_modules
+frontend/dist
+
+# 模型文件较大，通过 volume 挂载，不打包进镜像
+models
+
+# 日志、截图、临时文件
+*.log
+tmp
+temp
+scripts/screenshots
+tests/screenshots
+*.png
+*.jpg
+*.jpeg
+
+# 环境文件（示例除外）
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Docker 自身
+docker-compose*.yml

@@ -18,6 +18,7 @@ class PaymentOut(BaseModel):
     amount: int  # 分
     status: str
     trade_no: str | None = None
+    pay_url: str | None = None
     paid_at: datetime | None = None
     created_at: datetime | None = None
 

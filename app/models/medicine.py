@@ -22,5 +22,5 @@ class Medicine(Base):
     common_frequency: Mapped[str] = mapped_column(
         String(100), nullable=False, default=""
     )  # 常用频次，如 "每日3次"
-    price: Mapped[int] = mapped_column(default=0, nullable=False)  # 单位：分
+    price: Mapped[int] = mapped_column(default=500, nullable=False)  # 单位：分
     description: Mapped[str | None] = mapped_column(Text)

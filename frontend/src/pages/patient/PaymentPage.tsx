@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { useSearchParams, useNavigate, useParams } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import api from "../../api/client";
 
 export default function PaymentPage() {
-  const { paymentId } = useParams<{ paymentId: string }>();
   const [search] = useSearchParams();
   const nav = useNavigate();
 

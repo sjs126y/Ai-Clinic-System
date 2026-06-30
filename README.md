@@ -2,11 +2,30 @@
 
 传统后端 + AI Agent 的医疗预约系统。AI Agent 作为系统角色用户，持 JWT 调用 REST API，在业务流程中做决策。
 
-## 快速启动
+## 一键 Docker 部署（推荐）
+
+复制环境模板并启动全部服务：
+
+```bash
+cp .env.docker.example .env.docker   # 按需修改 DEEPSEEK_API_KEY
+docker compose up -d
+```
+
+服务地址：
+
+- 前端：http://localhost:5174
+- 后端 API / Swagger：http://localhost:8002 / http://localhost:8002/docs
+- PostgreSQL：localhost:5432
+- Redis：localhost:6380
+
+首次启动会自动执行迁移并写入种子数据（科室/医生/排班/药品/知识库）。
+模型文件通过 volume 挂载到 `backend` / `celery`，无需打包进镜像。
+
+## 本地开发启动
 
 ```bash
 # 1. 启动基础设施
-docker compose up -d          # PostgreSQL 16 + Redis
+docker compose up -d db redis
 
 # 2. 安装依赖
 uv sync
@@ -14,7 +33,7 @@ uv sync
 # 3. 初始化数据库
 uv run alembic upgrade head
 
-# 4. 写入种子数据（8科室/28医生/14天排班/361药品/知识库）
+# 4. 写入种子数据（8科室/28医生/14天排班/711+医嘱项目/2039条知识库）
 uv run python -m app.seed
 
 # 5. 启动后端 (端口 8002)
@@ -44,26 +63,26 @@ cd frontend && npm install && npm run dev
 ### 医生（密码均为 `123456`）
 | 邮箱 | 姓名 | 科室 | 职称 |
 |------|------|------|------|
-| d_张心远@clinic.ai | 张心远 | 心内科 | 主任医师 |
-| d_李心洁@clinic.ai | 李心洁 | 心内科 | 副主任医师 |
-| d_王志明@clinic.ai | 王志明 | 心内科 | 主治医师 |
-| d_陈神经@clinic.ai | 陈神经 | 神经内科 | 主任医师 |
-| d_赵敏慧@clinic.ai | 赵敏慧 | 神经内科 | 副主任医师 |
-| d_刘消化@clinic.ai | 刘消化 | 消化内科 | 主任医师 |
-| d_孙晓芳@clinic.ai | 孙晓芳 | 消化内科 | 副主任医师 |
-| d_周呼吸@clinic.ai | 周呼吸 | 呼吸内科 | 主任医师 |
-| d_吴晓明@clinic.ai | 吴晓明 | 呼吸内科 | 副主任医师 |
-| d_郑骨科@clinic.ai | 郑骨科 | 骨科 | 主任医师 |
-| d_冯建华@clinic.ai | 冯建华 | 骨科 | 副主任医师 |
-| d_黄儿科@clinic.ai | 黄儿科 | 儿科 | 主任医师 |
-| d_杨丽华@clinic.ai | 杨丽华 | 儿科 | 副主任医师 |
-| d_沈皮肤@clinic.ai | 沈皮肤 | 皮肤科 | 主任医师 |
-| d_吕方@clinic.ai | 吕方 | 皮肤科 | 主治医师 |
-| d_许眼科@clinic.ai | 许眼科 | 眼科 | 主任医师 |
-| d_何明@clinic.ai | 何明 | 眼科 | 副主任医师 |
+| d_张志强@clinic.ai | 张志强 | 心内科 | 主任医师 |
+| d_李雅琴@clinic.ai | 李雅琴 | 心内科 | 副主任医师 |
+| d_王伟@clinic.ai | 王伟 | 心内科 | 主治医师 |
+| d_陈志刚@clinic.ai | 陈志刚 | 神经内科 | 主任医师 |
+| d_赵敏@clinic.ai | 赵敏 | 神经内科 | 副主任医师 |
+| d_刘建华@clinic.ai | 刘建华 | 消化内科 | 主任医师 |
+| d_孙丽@clinic.ai | 孙丽 | 消化内科 | 副主任医师 |
+| d_周建国@clinic.ai | 周建国 | 呼吸内科 | 主任医师 |
+| d_吴明@clinic.ai | 吴明 | 呼吸内科 | 副主任医师 |
+| d_郑勇@clinic.ai | 郑勇 | 骨科 | 主任医师 |
+| d_冯磊@clinic.ai | 冯磊 | 骨科 | 副主任医师 |
+| d_黄丽萍@clinic.ai | 黄丽萍 | 儿科 | 主任医师 |
+| d_杨帆@clinic.ai | 杨帆 | 儿科 | 副主任医师 |
+| d_沈静@clinic.ai | 沈静 | 皮肤科 | 主任医师 |
+| d_吕婷@clinic.ai | 吕婷 | 皮肤科 | 主治医师 |
+| d_许文杰@clinic.ai | 许文杰 | 眼科 | 主任医师 |
+| d_何晓燕@clinic.ai | 何晓燕 | 眼科 | 副主任医师 |
 
 ### 患者
-- `patient@clinic.ai` / `123456`
+- 患者端自行注册即可，角色选「患者」。
 
 ## 状态机（8 状态）
 
@@ -98,11 +117,11 @@ Gateway 接口与支付宝 SDK 一致，换真支付只改 `app/payment_gateway.
 
 | 类型 | 说明 | 数据 |
 |------|------|------|
-| 💊 药品 | 药品搜索自动补全（267 条） | 剂量/频次/天数 |
-| 🔬 检查 | 检查项目搜索（20 条） | 部位/备注 |
-| 💧 输液 | 输液药品搜索 | 剂量/频次/滴速 |
-| 🟡 治疗 | 治疗项目搜索（15 条） | 方式/频次 |
-| 🔴 转诊 | 转诊科室搜索（8 条） | 科室/原因 |
+| 💊 药品 | 药品搜索自动补全（500+ 条） | 剂量/频次/天数 |
+| 🔬 检查 | 检查项目搜索（30+ 条） | 部位/备注 |
+| 💧 输液 | 输液药品搜索（10+ 条） | 剂量/频次/滴速 |
+| 🟡 治疗 | 治疗项目搜索（30+ 条） | 方式/频次 |
+| 🔴 转诊 | 转诊科室搜索（15+ 条） | 科室/原因 |
 
 ### AI 处方审核（三 Agent 辩论 + Celery）
 医生提交处方 → Celery 异步任务 → RAG 检索药品知识 → 三 Agent 辩论：
@@ -119,7 +138,7 @@ A+B 并行调用，C 依赖 A+B，评分并行计算。辩论结束自动互评�
 
 | Key | 用途 | 策略 |
 |-----|------|------|
-| `cache:medicines` | 361 条药品/检查/治疗搜索 | 启动加载 + 增删改刷新 |
+| `cache:medicines` | 711 条药品/检查/治疗/输液/转诊搜索 | 启动加载 + 增删改刷新 |
 | `cache:depts:all` | 9 条科室 | 读穿透 + 写穿透 |
 | `cache:docs:patient:all` | 医生患者端视图 | 读穿透 + 写穿透 |
 | `agent:memory:{uid}` | 预问诊对话历史 | 30min TTL |
@@ -183,6 +202,6 @@ uv run pytest tests/test_doctor_flows.py -v -s
 - 后端：~6,800 行（Python）
 - 前端：~3,400 行（TypeScript/TSX）
 - 测试：~4,500 行
-- 药品数据：361 条（药品 + 检查 + 治疗 + 转诊 + 输液项目）
-- 知识库：1,757 条嵌入
+- 医嘱项目数据：711 条（药品 + 检查 + 治疗 + 输液 + 转诊）
+- 知识库：2,039 条嵌入
 - 总计：~14,700 行

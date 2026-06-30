@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
@@ -90,27 +92,60 @@ async def list_schedules(
 
     stmt = select(Schedule).where(Schedule.doctor_id == doctor_id)
     if date_from:
-        stmt = stmt.where(Schedule.date >= date_from)
+        try:
+            from_date = _dt.date.fromisoformat(date_from)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="date_from 格式错误，应为 YYYY-MM-DD")
+        stmt = stmt.where(Schedule.date >= from_date)
     elif days > 0:
         stmt = stmt.where(Schedule.date >= _dt.date.today())
     if date_to:
-        stmt = stmt.where(Schedule.date <= date_to)
+        try:
+            to_date = _dt.date.fromisoformat(date_to)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="date_to 格式错误，应为 YYYY-MM-DD")
+        stmt = stmt.where(Schedule.date <= to_date)
     elif days > 0:
         stmt = stmt.where(Schedule.date <= _dt.date.today() + _dt.timedelta(days=days))
     stmt = stmt.order_by(Schedule.date, Schedule.period)
     result = await db.execute(stmt)
     schedules = result.scalars().all()
 
-    from app.schedule_cache import get_available, set_available
+    # 以实际活跃预约数为准计算余量，避免 booked_count/Redis 缓存不一致导致可约满但仍显示有余号
+    active_statuses = [
+        AppointmentStatus.PENDING,
+        AppointmentStatus.TRIAGE,
+        AppointmentStatus.CONFIRMED,
+        AppointmentStatus.IN_CONSULTATION,
+        AppointmentStatus.PRESCRIPTION_REVIEW,
+        AppointmentStatus.DISPENSING,
+        AppointmentStatus.DISPENSED,
+        AppointmentStatus.RECOVERY,
+    ]
+    counts_result = await db.execute(
+        select(
+            Appointment.scheduled_date,
+            Appointment.period,
+            func.count().label("active_count"),
+        )
+        .where(
+            Appointment.doctor_id == doctor_id,
+            Appointment.status.in_(active_statuses),
+        )
+        .group_by(Appointment.scheduled_date, Appointment.period)
+    )
+    active_counts = {
+        (row.scheduled_date, row.period): row.active_count
+        for row in counts_result.all()
+    }
+
+    from app.schedule_cache import set_available
 
     out = []
     for s in schedules:
-        cached = await get_available(s.doctor_id, s.date, s.period.value)
-        if cached is not None:
-            available = cached
-        else:
-            available = s.max_patients - s.booked_count
-            await set_available(s.doctor_id, s.date, s.period.value, available)
+        active = active_counts.get((s.date, s.period.value), 0)
+        available = max(s.max_patients - active, 0)
+        await set_available(s.doctor_id, s.date, s.period.value, available)
         out.append(
             ScheduleOut(
                 id=s.id,
@@ -118,7 +153,7 @@ async def list_schedules(
                 date=s.date,
                 period=s.period.value,
                 max_patients=s.max_patients,
-                booked_count=s.booked_count,
+                booked_count=active,
                 available=available,
             )
         )
@@ -194,7 +229,9 @@ async def create_appointment(
         AppointmentStatus.RECOVERY,
     ]
     active_count_result = await db.execute(
-        select(func.count()).select_from(Appointment).where(
+        select(func.count())
+        .select_from(Appointment)
+        .where(
             Appointment.doctor_id == req.doctor_id,
             Appointment.scheduled_date == req.scheduled_date,
             Appointment.period == req.period,
@@ -255,7 +292,9 @@ async def cancel_appointment(
         AppointmentStatus.PENDING,
         AppointmentStatus.TRIAGE,
     ):
-        raise HTTPException(status_code=400, detail="仅待支付/预问诊/已确认的预约可取消")
+        raise HTTPException(
+            status_code=400, detail="仅待支付/预问诊/已确认的预约可取消"
+        )
 
     appt.status = AppointmentStatus.CANCELLED
     # 退款挂号费
@@ -443,27 +482,91 @@ def _get_triage_adapter() -> TriageAdapter:
     return _triage_adapter
 
 
+# DB 兜底缓存 TTL（Redis 30 分钟过期后仍可从 DB 恢复，但 DB 也不是永久）
+_TRIAGE_CARD_TTL_SECONDS = 7 * 24 * 3600  # 7 天
+
+
+def _wrap_triage_cache(data: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "data": data,
+        "expires_at": (
+            datetime.utcnow() + timedelta(seconds=_TRIAGE_CARD_TTL_SECONDS)
+        ).isoformat(),
+    }
+
+
+def _unwrap_triage_cache(cached: Any) -> dict[str, Any] | None:
+    """解包并校验 DB 兜底缓存；过期或老格式返回 None"""
+    if not cached or not isinstance(cached, dict):
+        return None
+    # 老格式是 plain dict，没有 expires_at，按过期处理避免永久残留
+    if "data" not in cached or "expires_at" not in cached:
+        return None
+    try:
+        expires_at = datetime.fromisoformat(cached["expires_at"])
+    except Exception:
+        return None
+    if expires_at < datetime.utcnow():
+        return None
+    return cached.get("data")
+
+
 @router.get("/triage/history")
 async def get_triage_history(
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
-    """获取可展示的对话历史 + 卡片数据"""
+    """获取可展示的对话历史 + 卡片数据（Redis 优先，DB 兜底，DB 兜底带 TTL）"""
     if not get_redis():
         raise HTTPException(status_code=503, detail="Redis 不可用")
     adapter = _get_triage_adapter()
     result = await adapter.memory.get_display_history(str(user.id))
+
+    # Redis 无卡片/问题时，从用户 profile 兜底；过期则清理
+    if user.profile_json:
+        profile_json = dict(user.profile_json)
+        dirty = False
+
+        if not result.get("card"):
+            cached_card = _unwrap_triage_cache(profile_json.get("triage_card"))
+            if cached_card:
+                result["card"] = cached_card
+            elif "triage_card" in profile_json:
+                profile_json.pop("triage_card", None)
+                dirty = True
+
+        cached_question = _unwrap_triage_cache(profile_json.get("triage_question_card"))
+        if cached_question:
+            result["pending_question"] = cached_question
+        elif "triage_question_card" in profile_json:
+            profile_json.pop("triage_question_card", None)
+            dirty = True
+
+        if dirty:
+            user.profile_json = profile_json
+            db.add(user)
+            await db.commit()
     return result
 
 
 @router.delete("/triage/history")
 async def clear_triage_history(
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
-    """清除对话历史"""
+    """清除对话历史及持久化卡片"""
     if not get_redis():
         raise HTTPException(status_code=503, detail="Redis 不可用")
     adapter = _get_triage_adapter()
     await adapter.memory.clear(str(user.id))
+    # 同时清掉 DB 兜底的卡片/问题，避免清除后刷新又出现
+    if user.profile_json:
+        new_profile = dict(user.profile_json)
+        new_profile.pop("triage_card", None)
+        new_profile.pop("triage_question_card", None)
+        user.profile_json = new_profile
+        db.add(user)
+        await db.commit()
     return {"status": "ok"}
 
 
@@ -496,6 +599,11 @@ async def start_triage(
             appt.status = AppointmentStatus.TRIAGE
             await db.commit()
 
+    return await _run_triage(message, user, db)
+
+
+async def _run_triage(message: str, user: User, db: AsyncSession):
+    """预问诊核心逻辑（start/answer 共用）"""
     adapter = _get_triage_adapter()
     result = await adapter.run(
         user_id=user.id,
@@ -504,7 +612,8 @@ async def start_triage(
         if not await adapter.memory.load(str(user.id))
         else None,
     )
-    # 卡片数据写入对话历史，刷新不丢失（含 dept_id 供前端直用）
+    profile_json = dict(user.profile_json or {})
+
     if result.get("type") == "complete":
         card_data = dict(result["data"])
         # 查找 dept_id
@@ -524,6 +633,18 @@ async def start_triage(
             {"role": "system", "card": json.dumps(card_data, ensure_ascii=False)}
         )
         await adapter.memory.save(str(user.id), history)
+        # 完成时保存推荐卡片，并清理未答问题（DB 兜底带 TTL）
+        profile_json["triage_card"] = _wrap_triage_cache(card_data)
+        profile_json.pop("triage_question_card", None)
+        user.profile_json = profile_json
+        db.add(user)
+        await db.commit()
+    elif result.get("type") == "question":
+        # 把当前问题卡片持久化，离开页面再回来能继续作答（DB 兜底带 TTL）
+        profile_json["triage_question_card"] = _wrap_triage_cache(result["data"])
+        user.profile_json = profile_json
+        db.add(user)
+        await db.commit()
     return result
 
 
@@ -532,9 +653,11 @@ async def answer_triage_question(
     question_id: str = "",
     answer: str = "",
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    _rate: None = Depends(triage_limiter),
 ):
     """患者回答 Agent 的追问"""
-    return await start_triage(message=answer, user=user)
+    return await _run_triage(answer, user, db)
 
 
 @router.post("/triage/save-profile")
@@ -558,12 +681,13 @@ async def save_triage_profile(
 async def search_medicines(
     search: str = "",
     category: str = "",
+    limit: int = Query(10, ge=1, le=100),
     user: User = Depends(get_current_user),
 ):
-    """搜索药品名（从 Redis 缓存取，毫秒级响应）"""
+    """搜索药品/项目名（从 Redis 缓存取，毫秒级响应）"""
     if not get_redis():
         raise HTTPException(status_code=503, detail="Redis 不可用")
     from app.cache import search_medicines as search_cache
 
-    results = await search_cache(get_redis(), query=search, category=category)
+    results = await search_cache(get_redis(), query=search, category=category, limit=limit)
     return results

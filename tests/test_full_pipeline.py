@@ -11,7 +11,6 @@ PENDING → TRIAGE → CONFIRMED → IN_CONSULTATION → PRESCRIPTION_REVIEW
 from __future__ import annotations
 
 import asyncio
-import time
 
 import pytest
 from playwright.async_api import async_playwright, Page
@@ -166,7 +165,7 @@ async def test_full_pipeline():
             # Simulate payment callback
             r = await api_post(
                 patient_token,
-                f"/api/payment/callback",
+                "/api/payment/callback",
                 {"trade_no": payment.get("trade_no", ""), "status": "success"},
             )
             f("OK", "Phase1b-PayCallback", f"Payment callback: {r.status_code}")

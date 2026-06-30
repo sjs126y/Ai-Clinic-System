@@ -82,7 +82,8 @@ async def page(browser: Browser, _auth_state_patient: dict):
 
 
 async def go_patient(page: Page, path: str = "/patient/departments"):
-    await page.goto(f"{BASE}/#{path}", wait_until="networkidle")
+    # Vite HMR websocket 会阻止 networkidle，用 load 更稳
+    await page.goto(f"{BASE}/#{path}", wait_until="load")
     await page.wait_for_timeout(500)
 
 
@@ -125,6 +126,7 @@ async def test_02_department_click_navigates(page: Page):
     url = page.url
     assert "/patient/doctors" in url, f"Not on doctors page: {url}"
     from urllib.parse import unquote
+
     assert "dept=" in url and "心内科" in unquote(url), f"Missing dept param: {url}"
     finding("OK", "DeptNav", "Click department → doctor list")
 
@@ -204,7 +206,6 @@ async def test_06_all_departments_have_doctors(page: Page):
         await go_patient(page, f"/patient/doctors?dept={did}&name={name}")
         await page.wait_for_timeout(1500)
         body = await page.locator("body").inner_text()
-        has_doc = any(w in body for w in ["预约", "无医生", "暂无"])
         if "无医生" in body or "暂无医生" in body:
             empty.append(name)
     finding(
@@ -481,21 +482,29 @@ async def test_17_triage_multi_turn_to_card(page: Page):
             await send.click()
         except Exception:
             break
-        # Wait for response
-        for _ in range(12):
+        # Wait for response: LLM 某些轮次可能超过 12s，放宽到 35s
+        for _ in range(35):
             await page.wait_for_timeout(1000)
             body = await page.locator("body").inner_text()
-            if "进入" in body:
+            if "进入" in body or "去科室" in body:
                 card_seen = True
                 break
         if card_seen:
             break
 
-    finding(
-        "OK" if card_seen else "WARN",
-        "TriageCard",
-        f"Card appeared after {i + 1} turns",
-    )
+    if not card_seen:
+        body = await page.locator("body").inner_text()
+        finding(
+            "WARN",
+            "TriageCard",
+            f"No card after {i + 1} turns. Body tail: {body[-200:]}",
+        )
+    else:
+        finding(
+            "OK",
+            "TriageCard",
+            f"Card appeared after {i + 1} turns",
+        )
 
 
 @pytest.mark.asyncio
@@ -509,12 +518,14 @@ async def test_18_triage_card_persists(page: Page):
         finding("WARN", "TriagePersist", "No card to persist")
         return
 
-    await page.goto(f"{BASE}/#/patient/departments", wait_until="networkidle")
+    await page.goto(f"{BASE}/#/patient/departments", wait_until="load")
     await page.wait_for_timeout(500)
-    await page.goto(f"{BASE}/#/patient/triage", wait_until="networkidle")
+    await page.goto(f"{BASE}/#/patient/triage", wait_until="load")
     await page.wait_for_timeout(2000)
     body2 = await page.locator("body").inner_text()
-    assert "进入" in body2 or "去科室列表预约" in body2, "Card disappeared after navigation!"
+    assert "进入" in body2 or "去科室列表预约" in body2, (
+        "Card disappeared after navigation!"
+    )
     finding("OK", "TriagePersist", "Card persists after navigation")
 
 
@@ -529,13 +540,12 @@ async def test_19_triage_card_link(page: Page):
         finding("WARN", "TriageLink", "No '进入' link on card")
         return
 
-    href = await card_link.get_attribute("href")
     await card_link.click()
     await page.wait_for_timeout(2000)
     url = page.url
     assert "/patient/doctors" in url, f"Wrong nav: {url}"
     assert "dept=" in url, f"No dept in URL: {url}"
-    finding("OK", "TriageLink", f"Card link → doctors with dept param")
+    finding("OK", "TriageLink", "Card link → doctors with dept param")
 
 
 # ══════════════════════════════════════════════

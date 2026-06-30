@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -13,7 +13,7 @@ from app.models.doctor import Doctor
 from app.models.department import Department
 from app.models.schedule import Schedule
 from app.models.appointment import Appointment, AppointmentStatus
-from app.models.prescription import ReviewOutcome
+from app.models.prescription import Prescription, ReviewOutcome
 from app.schemas.appointment import (
     AddMedicineRequest,
     CreateDepartmentRequest,
@@ -288,6 +288,15 @@ async def delete_doctor(
             status_code=409,
             detail="该医生有进行中的预约，无法删除。请先处理完所有预约后再删除",
         )
+    # 先删除该医生的排班，避免外键冲突
+    await db.execute(delete(Schedule).where(Schedule.doctor_id == doctor_id))
+    # 将该医生的历史预约 doctor_id 置空（进行中的预约已在上文拦截）
+    await db.execute(
+        update(Appointment)
+        .where(Appointment.doctor_id == doctor_id)
+        .values(doctor_id=None)
+    )
+
     user_result = await db.execute(select(User).where(User.id == doctor.user_id))
     associated_user = user_result.scalar_one_or_none()
     await db.delete(doctor)
@@ -490,9 +499,11 @@ async def resolve_escalation(
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
-        select(Appointment).where(Appointment.id == appointment_id)
+        select(Appointment)
+        .options(joinedload(Appointment.prescription))
+        .where(Appointment.id == appointment_id)
     )
-    appt = result.scalar_one_or_none()
+    appt = result.unique().scalar_one_or_none()
     if not appt:
         raise HTTPException(status_code=404, detail="预约不存在")
     if appt.block_count < 3:

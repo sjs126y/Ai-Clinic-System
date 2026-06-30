@@ -145,7 +145,9 @@ async def test_patient_full_journey(page: Page):
     has_appointment = any(
         w in body for w in ["待支付", "已预约", "预问诊", "待预约", "已确认", "就诊"]
     )
-    print(f"  {'✓' if has_appointment else '○'} 预约列表: {'有预约记录' if has_appointment else '可能无预约（排班满）'}")
+    print(
+        f"  {'✓' if has_appointment else '○'} 预约列表: {'有预约记录' if has_appointment else '可能无预约（排班满）'}"
+    )
 
     # ── Step 7: AI 预问诊 ──
     await page.goto(f"{BASE}/#/patient/triage", wait_until="networkidle")
@@ -163,8 +165,12 @@ async def test_patient_full_journey(page: Page):
                 await page.wait_for_timeout(3000)
             body = await page.locator("body").inner_text()
             # 应收到追问
-            has_reply = "部位" in body or "多久" in body or "症状" in body or "病史" in body
-            print(f"  {'✓' if has_reply else '○'} AI 预问诊: {'收到追问' if has_reply else '未收到回复（可能无 AI）'}")
+            has_reply = (
+                "部位" in body or "多久" in body or "症状" in body or "病史" in body
+            )
+            print(
+                f"  {'✓' if has_reply else '○'} AI 预问诊: {'收到追问' if has_reply else '未收到回复（可能无 AI）'}"
+            )
 
             # 继续回答直到拿到卡片
             for i in range(5):
@@ -208,7 +214,15 @@ async def test_patient_full_journey(page: Page):
     await page.wait_for_timeout(2000)
     body = await page.locator("body").inner_text()
     # 截取状态摘要
-    for status in ["待支付", "已确认", "已预约", "就诊中", "开药中", "已取药", "康复指导"]:
+    for status in [
+        "待支付",
+        "已确认",
+        "已预约",
+        "就诊中",
+        "开药中",
+        "已取药",
+        "康复指导",
+    ]:
         if status in body:
             print(f"  ✓ 当前状态: {status}")
             break

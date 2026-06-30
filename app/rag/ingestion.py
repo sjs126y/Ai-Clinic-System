@@ -359,7 +359,7 @@ async def ingest_texts(
 
 
 async def clear_and_reingest(db: AsyncSession) -> int:
-    """清空知识库并重新摄入 23 条药品规则"""
+    """清空知识库并重新摄入 2000+ 条药品规则"""
     from app.rag.knowledge import KNOWLEDGE_RULES
 
     # 清空

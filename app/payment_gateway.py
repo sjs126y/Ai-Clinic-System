@@ -61,5 +61,11 @@ async def calc_medicine_fee(items: list[dict]) -> int:
         result = await db.execute(select(Medicine).where(Medicine.name.in_(drug_names)))
         price_map = {m.name: m.price for m in result.scalars().all()}
 
-    total = sum(price_map.get(i.get("drug_name", ""), 500) for i in items)
+    unit_price = 500  # 未找到价格时的默认单价（分）
+    total = 0
+    for i in items:
+        price = price_map.get(i.get("drug_name", ""), 0)
+        if price <= 0:
+            price = unit_price
+        total += price
     return max(total, 100)  # 最低 ¥1

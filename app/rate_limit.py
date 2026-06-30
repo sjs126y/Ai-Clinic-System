@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from fastapi import Request, HTTPException
 
+from app.config import settings
+
 
 class RateLimiter:
     """可配置限流器工厂，避免 lambda 导致的 FastAPI 参数解析问题"""
@@ -36,8 +38,6 @@ class RateLimiter:
         if current > self.max_requests:
             raise HTTPException(status_code=429, detail="请求过于频繁，请稍后再试")
 
-
-from app.config import settings
 
 # 预设实例（可通过环境变量 RATE_LOGIN_MAX / RATE_TRIAGE_MAX 配置）
 login_limiter = RateLimiter(

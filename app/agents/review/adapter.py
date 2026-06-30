@@ -27,6 +27,7 @@ class ReviewAdapter:
         prescription_items: list[dict[str, Any]],
         patient_info: dict,
         rag_context: list[dict[str, str]],
+        prescription_context: dict | None = None,
     ) -> dict[str, Any]:
         """执行完整审核管道"""
 
@@ -34,7 +35,21 @@ class ReviewAdapter:
             f"- {i['drug_name']} {i['dosage']} {i['frequency']} {i.get('duration', '')}"
             for i in prescription_items
         )
-        prescription_text = f"处方：\n{drugs_text}"
+
+        ctx = prescription_context or {}
+        diagnosis = ctx.get("diagnosis") or "未填写"
+        chief_complaint = ctx.get("chief_complaint") or "未填写"
+        examination = ctx.get("examination") or "未填写"
+        notes = ctx.get("notes") or "无"
+
+        prescription_text = f"""就诊信息：
+主诉：{chief_complaint}
+现病史/查体：{examination}
+诊断：{diagnosis}
+备注/医嘱：{notes}
+
+处方药品：
+{drugs_text}"""
 
         rag_text = "\n".join(
             f"- [{r['severity']}] {r['drugs']}: {r['text']}" for r in rag_context
@@ -44,6 +59,7 @@ class ReviewAdapter:
         a_prompt = REVIEWER_A_PROMPT.format(
             rag_context=rag_text or "无相关知识检索结果",
             patient_info=json.dumps(patient_info, ensure_ascii=False),
+            prescription_info=prescription_text,
         )
         b_prompt = REVIEWER_B_PROMPT.format(
             rag_context=rag_text or "无相关知识检索结果",
@@ -75,7 +91,38 @@ class ReviewAdapter:
             self._score("Agent B", b_result, c_result, prescription_text),
         )
 
-        outcome = c_result.get("outcome", "WARNING")
+        # 安全分与 outcome 强制对齐：10 最安全，1 最危险
+        raw_score = c_result.get("safety_score", 5)
+        try:
+            safety_score = float(raw_score)
+        except (TypeError, ValueError):
+            safety_score = 5.0
+        c_result["safety_score"] = safety_score
+
+        if safety_score >= 8:
+            normalized_outcome = "NORMAL"
+        elif safety_score >= 4:
+            normalized_outcome = "WARNING"
+        else:
+            normalized_outcome = "BLOCK"
+
+        outcome = c_result.get("outcome", normalized_outcome)
+        if isinstance(outcome, str):
+            outcome = outcome.upper()
+            if outcome not in ("NORMAL", "WARNING", "BLOCK"):
+                outcome = normalized_outcome
+        else:
+            outcome = normalized_outcome
+
+        # 如果 LLM 给出的 outcome 与安全分不一致，以安全分为准
+        if outcome == "BLOCK" and safety_score >= 8:
+            outcome = "NORMAL"
+        elif outcome == "NORMAL" and safety_score <= 3:
+            outcome = "BLOCK"
+        elif outcome == "NORMAL" and 4 <= safety_score <= 7:
+            outcome = "WARNING"
+        elif outcome == "WARNING" and safety_score <= 3:
+            outcome = "BLOCK"
         if isinstance(outcome, str):
             outcome = outcome.upper()
             if outcome not in ("NORMAL", "WARNING", "BLOCK"):

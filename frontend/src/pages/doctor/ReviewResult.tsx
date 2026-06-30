@@ -1,75 +1,73 @@
 import { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { doctorApi } from "../../api/doctor";
 import Loading from "../../components/Loading";
 
-function formatAgentConclusion(conclusion: any): React.ReactNode {
-  if (!conclusion) return null;
-  if (typeof conclusion === "string") {
-    // Try parse as JSON, fallback to plain text
+function renderValue(v: any, depth = 0): React.ReactNode {
+  if (v == null) return <span className="text-gray-400">—</span>;
+  if (typeof v === "string") {
+    // 尝试 JSON 解析
     try {
-      const obj = JSON.parse(conclusion);
-      return formatAgentConclusion(obj);
+      const obj = JSON.parse(v);
+      return renderValue(obj, depth);
     } catch {
-      return <p className="text-sm text-gray-700 whitespace-pre-wrap">{conclusion}</p>;
+      return <p className="text-sm text-gray-700 whitespace-pre-wrap">{v}</p>;
     }
   }
-  if (typeof conclusion !== "object") return String(conclusion);
+  if (typeof v === "number" || typeof v === "boolean") return <span className="text-sm text-gray-700">{String(v)}</span>;
+  if (Array.isArray(v)) {
+    if (v.length === 0) return <span className="text-gray-400 text-sm">无</span>;
+    return (
+      <ul className="space-y-2">
+        {v.map((item, i) => (
+          <li key={i} className="text-sm text-gray-700 flex items-start gap-2">
+            <span className="text-gray-400 mt-0.5">•</span>
+            <div className="flex-1">{renderValue(item, depth + 1)}</div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (typeof v === "object") {
+    const entries = Object.entries(v).filter(([_, val]) => val != null && val !== "");
+    if (entries.length === 0) return <span className="text-gray-400 text-sm">无</span>;
+    return (
+      <div className={`space-y-2 ${depth > 0 ? "pl-3 border-l-2 border-gray-100" : ""}`}>
+        {entries.map(([k, val]) => {
+          const label = String(k).replace(/_/g, " ");
+          return (
+            <div key={k}>
+              <p className="text-xs text-gray-500 mb-0.5">{label}</p>
+              {renderValue(val, depth + 1)}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+  return <span className="text-sm text-gray-700">{String(v)}</span>;
+}
 
-  // Extract structured fields
-  const issues = conclusion.issues || conclusion.findings || [];
-  const summary = conclusion.summary || conclusion.conclusion || "";
-  const riskLevel = conclusion.risk_level || conclusion.risk || conclusion.severity || "";
-
-  return (
-    <div className="space-y-2">
-      {riskLevel && (
-        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-          String(riskLevel).includes("高") || String(riskLevel).includes("high") ? "bg-red-100 text-red-600" : "bg-yellow-100 text-yellow-700"
-        }`}>
-          {riskLevel}
-        </span>
-      )}
-      {Array.isArray(issues) && issues.length > 0 && (
-        <ul className="space-y-1">
-          {issues.map((iss: any, i: number) => (
-            <li key={i} className="text-sm text-gray-700 flex items-start gap-1.5">
-              <span className="text-red-400 mt-1">•</span>
-              <span>{typeof iss === "string" ? iss : (iss.description || iss.issue || iss.drug_pair || JSON.stringify(iss))}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {!Array.isArray(issues) && issues && (
-        <p className="text-sm text-gray-700 whitespace-pre-wrap">{String(issues)}</p>
-      )}
-      {summary && <p className="text-sm text-gray-600 italic mt-1">{summary}</p>}
-      {/* Fallback: show non-standard fields */}
-      {!riskLevel && !summary && !Array.isArray(issues) && (
-        <p className="text-sm text-gray-700 whitespace-pre-wrap">
-          {Object.entries(conclusion).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join("\n")}
-        </p>
-      )}
-    </div>
-  );
+function formatAgentConclusion(conclusion: any): React.ReactNode {
+  if (!conclusion) return null;
+  return renderValue(conclusion);
 }
 
 export default function ReviewResult() {
   const { prescriptionId } = useParams();
+  const nav = useNavigate();
   const [data, setData] = useState<any>(null);
-  const [polling, setPolling] = useState(true);
+  const [reopening, setReopening] = useState(false);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let cancelled = false;
     const fetch = () => {
       doctorApi.getReview(Number(prescriptionId)).then(r => {
-        if (cancelled) return;  // 组件已卸载，跳过 setState
+        if (cancelled) return;
         setData(r.data);
         if (r.data.review_outcome === "PENDING" && !r.data.review_detail?.error) {
           timer = setTimeout(fetch, 3000);
-        } else {
-          setPolling(false);
         }
       });
     };
@@ -134,6 +132,8 @@ export default function ReviewResult() {
         <p className="text-sm opacity-70 mt-1">安全评分: {data.review_score ?? "—"}/10</p>
       </div>
 
+
+
       {/* BLOCK — show rejection details prominently */}
       {oc === "BLOCK" && (
         <div className="bg-red-50 rounded-2xl border-2 border-red-300 shadow-sm p-5">
@@ -155,6 +155,23 @@ export default function ReviewResult() {
               ))}
             </div>
           )}
+          <button
+            onClick={async () => {
+              if (!data?.appointment_id) return;
+              setReopening(true);
+              try {
+                await doctorApi.reopenPrescription(Number(prescriptionId));
+                nav(`/doctor/prescription/${data.appointment_id}`);
+              } catch (e: any) {
+                alert(e?.response?.data?.detail || "重开方失败");
+                setReopening(false);
+              }
+            }}
+            disabled={reopening || !data?.appointment_id}
+            className="w-full bg-red-600 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-red-700 disabled:opacity-50 transition-colors"
+          >
+            {reopening ? "重开中..." : "重新开方"}
+          </button>
           {/* Agent opinions — formatted, no raw JSON */}
           {(detail?.a_conclusion || detail?.b_conclusion) && (
             <details className="text-sm mt-3">
