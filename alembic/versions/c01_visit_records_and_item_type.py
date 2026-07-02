@@ -30,15 +30,27 @@ def upgrade() -> None:
     op.create_table(
         "visit_records",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("appointment_id", sa.Integer(), sa.ForeignKey("appointments.id"), nullable=False, unique=True),
+        sa.Column(
+            "appointment_id",
+            sa.Integer(),
+            sa.ForeignKey("appointments.id"),
+            nullable=False,
+            unique=True,
+        ),
         sa.Column("doctor_id", sa.Integer(), sa.ForeignKey("users.id"), nullable=False),
-        sa.Column("patient_id", sa.Integer(), sa.ForeignKey("users.id"), nullable=False),
+        sa.Column(
+            "patient_id", sa.Integer(), sa.ForeignKey("users.id"), nullable=False
+        ),
         sa.Column("diagnosis", sa.String(500), nullable=True),
         sa.Column("chief_complaint", sa.String(500), nullable=True),
         sa.Column("physical_exam", sa.String(500), nullable=True),
         sa.Column("notes", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_visit_records_appointment", "visit_records", ["appointment_id"])

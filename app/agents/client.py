@@ -69,9 +69,11 @@ async def chat_completion(
 def parse_llm_json(text: str) -> dict[str, Any]:
     """从 LLM 输出中提取 JSON（处理 markdown code block 包裹）"""
     text = text.strip()
+    if not text:
+        raise ValueError("LLM returned empty response")
     if text.startswith("```"):
         # 去掉 ```json ... ``` 包裹
         lines = text.split("\n")
         lines = [line for line in lines if not line.startswith("```")]
-        text = "\n".join(lines)
+        text = "\n".join(lines).strip()
     return json.loads(text)

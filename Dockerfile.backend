@@ -1,0 +1,25 @@
+# 后端镜像：FastAPI + Celery 共用
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# 安装 uv
+RUN pip install --no-cache-dir uv
+
+# 先复制依赖描述，利用缓存层
+COPY pyproject.toml uv.lock ./
+RUN uv sync --no-dev --no-install-project
+
+# 复制全部代码后再安装项目本身
+COPY . .
+RUN uv sync --no-dev
+
+ENV PATH=/app/.venv/bin:$PATH \
+    PYTHONPATH=/app \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+EXPOSE 8000
+
+# 默认启动 uvicorn；docker-compose 里会通过 command 覆盖为 entrypoint
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

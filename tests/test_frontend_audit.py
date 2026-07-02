@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from playwright.async_api import async_playwright, Browser, Page
 
-BASE = "http://localhost:5173"
+BASE = "http://localhost:5174"
 
 FINDINGS: list[tuple[str, str, str]] = []  # (severity, page, description)
 
@@ -223,14 +223,25 @@ async def test_06_triage_card_complete(page: Page):
     ]
     card_seen = False
     for msg in conv:
+        # Wait for loading to finish (input becomes enabled)
+        for _ in range(30):
+            inp = page.locator('input[placeholder="输入您的回答..."]')
+            if await inp.count() > 0 and await inp.is_enabled():
+                break
+            await page.wait_for_timeout(500)
         inp = page.locator('input[placeholder="输入您的回答..."]')
         if await inp.count() > 0:
             await inp.fill(msg)
             await page.locator('button:has-text("发送")').click()
-            for _ in range(15):
+            for _ in range(30):
                 await page.wait_for_timeout(1000)
-                body = await page.locator("body").inner_text()
-                if "进入" in body:
+                # Check for card link or card text
+                card_link = page.locator('a:has-text("进入")')
+                if await card_link.count() > 0:
+                    card_seen = True
+                    break
+                card_link2 = page.locator('a:has-text("去科室")')
+                if await card_link2.count() > 0:
                     card_seen = True
                     break
             if card_seen:

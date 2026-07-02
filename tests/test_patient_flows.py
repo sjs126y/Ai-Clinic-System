@@ -20,7 +20,7 @@ from __future__ import annotations
 import pytest
 from playwright.async_api import async_playwright, Browser, Page
 
-BASE = "http://localhost:5173"
+BASE = "http://localhost:5174"
 FINDINGS: list[tuple[str, str, str]] = []
 
 
@@ -63,10 +63,15 @@ async def _auth_state_patient(browser: Browser):
 @pytest.fixture
 async def page(browser: Browser, _auth_state_patient: dict):
     """每个测试独立 context，复用登录态"""
-    ctx = await browser.new_context(storage_state=_auth_state_patient, viewport={"width": 1440, "height": 900})
+    ctx = await browser.new_context(
+        storage_state=_auth_state_patient, viewport={"width": 1440, "height": 900}
+    )
     pg = await ctx.new_page()
     errors: list[str] = []
-    pg.on("console", lambda m: errors.append(f"[{m.type}] {m.text}") if m.type == "error" else None)
+    pg.on(
+        "console",
+        lambda m: errors.append(f"[{m.type}] {m.text}") if m.type == "error" else None,
+    )
     pg.on("pageerror", lambda e: errors.append(f"[PAGE] {e.message}"))
     yield pg
     if errors:
@@ -77,7 +82,8 @@ async def page(browser: Browser, _auth_state_patient: dict):
 
 
 async def go_patient(page: Page, path: str = "/patient/departments"):
-    await page.goto(f"{BASE}/#{path}", wait_until="networkidle")
+    # Vite HMR websocket 会阻止 networkidle，用 load 更稳
+    await page.goto(f"{BASE}/#{path}", wait_until="load")
     await page.wait_for_timeout(500)
 
 
@@ -93,7 +99,16 @@ async def test_01_departments_all_visible(page: Page):
     await page.wait_for_timeout(800)
     body = await page.locator("body").inner_text()
 
-    depts = ["心内科", "神经内科", "消化内科", "呼吸内科", "骨科", "儿科", "皮肤科", "眼科"]
+    depts = [
+        "心内科",
+        "神经内科",
+        "消化内科",
+        "呼吸内科",
+        "骨科",
+        "儿科",
+        "皮肤科",
+        "眼科",
+    ]
     found = [d for d in depts if d in body]
     assert len(found) >= 8, f"Only {len(found)}/8 departments"
     finding("OK", "Departments", f"All {len(found)}/8 departments visible")
@@ -110,7 +125,9 @@ async def test_02_department_click_navigates(page: Page):
     await page.wait_for_timeout(2000)
     url = page.url
     assert "/patient/doctors" in url, f"Not on doctors page: {url}"
-    assert "dept=33" in url or "心内科" in url, f"Missing dept param: {url}"
+    from urllib.parse import unquote
+
+    assert "dept=" in url and "心内科" in unquote(url), f"Missing dept param: {url}"
     finding("OK", "DeptNav", "Click department → doctor list")
 
 
@@ -149,9 +166,12 @@ async def test_04_doctor_list_shows_info(page: Page):
     body = await page.locator("body").inner_text()
 
     checks = []
-    if "张心远" in body: checks.append("name")
-    if "主任医师" in body: checks.append("title")
-    if "预约" in body: checks.append("book-btn")
+    if "张心远" in body:
+        checks.append("name")
+    if "主任医师" in body:
+        checks.append("title")
+    if "预约" in body:
+        checks.append("book-btn")
     finding("OK" if len(checks) >= 2 else "WARN", "DoctorList", f"Info: {checks}")
 
 
@@ -163,22 +183,34 @@ async def test_05_doctor_list_has_bookable(page: Page):
 
     book_btns = page.locator('a:has-text("预约")')
     count = await book_btns.count()
-    finding("OK" if count > 0 else "WARN", "DoctorList", f"{count} doctors with book button")
+    finding(
+        "OK" if count > 0 else "WARN", "DoctorList", f"{count} doctors with book button"
+    )
 
 
 @pytest.mark.asyncio
 async def test_06_all_departments_have_doctors(page: Page):
     """8个科室都有医生"""
-    dept_ids = {"心内科": 33, "神经内科": 34, "消化内科": 35, "呼吸内科": 36, "骨科": 37, "儿科": 38, "皮肤科": 39, "眼科": 40}
+    dept_ids = {
+        "心内科": 33,
+        "神经内科": 34,
+        "消化内科": 35,
+        "呼吸内科": 36,
+        "骨科": 37,
+        "儿科": 38,
+        "皮肤科": 39,
+        "眼科": 40,
+    }
     empty = []
     for name, did in dept_ids.items():
         await go_patient(page, f"/patient/doctors?dept={did}&name={name}")
         await page.wait_for_timeout(1500)
         body = await page.locator("body").inner_text()
-        has_doc = any(w in body for w in ["预约", "无医生", "暂无"])
         if "无医生" in body or "暂无医生" in body:
             empty.append(name)
-    finding("OK" if not empty else "WARN", "AllDepts", f"Empty depts: {empty or 'none'}")
+    finding(
+        "OK" if not empty else "WARN", "AllDepts", f"Empty depts: {empty or 'none'}"
+    )
 
 
 # ══════════════════════════════════════════════
@@ -199,7 +231,11 @@ async def test_07_doctor_detail_sections(page: Page):
         "book-btn": "预约" in body,
     }
     passed = sum(1 for v in sections.values() if v)
-    finding("OK" if passed >= 2 else "WARN", "DoctorDetail", f"Sections: {passed}/3 — {sections}")
+    finding(
+        "OK" if passed >= 2 else "WARN",
+        "DoctorDetail",
+        f"Sections: {passed}/3 — {sections}",
+    )
 
 
 @pytest.mark.asyncio
@@ -225,7 +261,11 @@ async def test_09_booking_slot_picker(page: Page):
     body = await page.locator("body").inner_text()
 
     has_slots = "上午" in body or "下午" in body or "时段" in body or "选择时段" in body
-    finding("OK" if has_slots else "WARN", "Booking", f"Slot picker: {'visible' if has_slots else 'missing'}")
+    finding(
+        "OK" if has_slots else "WARN",
+        "Booking",
+        f"Slot picker: {'visible' if has_slots else 'missing'}",
+    )
 
 
 @pytest.mark.asyncio
@@ -252,7 +292,11 @@ async def test_10_booking_creates_appointment(page: Page):
     # Should redirect to appointment detail or show success
     is_detail = "/appointments/" in url and "?" not in url
     has_timeline = "就诊进度" in body or "状态" in body
-    finding("OK" if is_detail or has_timeline else "WARN", "BookCreate", f"After book: detail={is_detail}, timeline={has_timeline}")
+    finding(
+        "OK" if is_detail or has_timeline else "WARN",
+        "BookCreate",
+        f"After book: detail={is_detail}, timeline={has_timeline}",
+    )
 
 
 # ══════════════════════════════════════════════
@@ -269,7 +313,11 @@ async def test_11_appointments_list(page: Page):
 
     # 至少有预约记录或空状态提示
     has_content = any(w in body for w in ["预约", "已", "暂无", "医生", "科室"])
-    finding("OK" if has_content else "WARN", "ApptList", f"Content: {'yes' if has_content else 'empty page'}")
+    finding(
+        "OK" if has_content else "WARN",
+        "ApptList",
+        f"Content: {'yes' if has_content else 'empty page'}",
+    )
 
 
 @pytest.mark.asyncio
@@ -318,7 +366,11 @@ async def test_13_appointment_detail_sections(page: Page):
         "booking_info": any(w in body for w in ["预约信息", "日期", "时段"]),
     }
     passed = sum(1 for v in checks.values() if v)
-    finding("OK" if passed >= 2 else "WARN", "ApptDetail", f"Sections: {passed}/3 — {checks}")
+    finding(
+        "OK" if passed >= 2 else "WARN",
+        "ApptDetail",
+        f"Sections: {passed}/3 — {checks}",
+    )
 
 
 @pytest.mark.asyncio
@@ -381,7 +433,11 @@ async def test_16_triage_ui_loads(page: Page):
     has_input = "输入" in body or "回答" in body
     inp = page.locator('input[placeholder*="输入"]')
     has_input_el = await inp.count() > 0
-    finding("OK" if has_input_el or has_input else "WARN", "TriageLoad", f"Input: {has_input_el}, hint: {has_input}")
+    finding(
+        "OK" if has_input_el or has_input else "WARN",
+        "TriageLoad",
+        f"Input: {has_input_el}, hint: {has_input}",
+    )
 
 
 TRIGE_CONV = [
@@ -408,7 +464,7 @@ async def test_17_triage_multi_turn_to_card(page: Page):
 
     inp = page.locator('input[placeholder*="输入"]')
     if await inp.count() == 0:
-        inp = page.locator('input').last
+        inp = page.locator("input").last
     if await inp.count() == 0:
         finding("WARN", "TriageCard", "No input found")
         return
@@ -426,17 +482,29 @@ async def test_17_triage_multi_turn_to_card(page: Page):
             await send.click()
         except Exception:
             break
-        # Wait for response
-        for _ in range(12):
+        # Wait for response: LLM 某些轮次可能超过 12s，放宽到 35s
+        for _ in range(35):
             await page.wait_for_timeout(1000)
             body = await page.locator("body").inner_text()
-            if "进入" in body:
+            if "进入" in body or "去科室" in body:
                 card_seen = True
                 break
         if card_seen:
             break
 
-    finding("OK" if card_seen else "WARN", "TriageCard", f"Card appeared after {i+1} turns")
+    if not card_seen:
+        body = await page.locator("body").inner_text()
+        finding(
+            "WARN",
+            "TriageCard",
+            f"No card after {i + 1} turns. Body tail: {body[-200:]}",
+        )
+    else:
+        finding(
+            "OK",
+            "TriageCard",
+            f"Card appeared after {i + 1} turns",
+        )
 
 
 @pytest.mark.asyncio
@@ -450,12 +518,14 @@ async def test_18_triage_card_persists(page: Page):
         finding("WARN", "TriagePersist", "No card to persist")
         return
 
-    await page.goto(f"{BASE}/#/patient/departments", wait_until="networkidle")
+    await page.goto(f"{BASE}/#/patient/departments", wait_until="load")
     await page.wait_for_timeout(500)
-    await page.goto(f"{BASE}/#/patient/triage", wait_until="networkidle")
+    await page.goto(f"{BASE}/#/patient/triage", wait_until="load")
     await page.wait_for_timeout(2000)
     body2 = await page.locator("body").inner_text()
-    assert "进入" in body2, "Card disappeared after navigation!"
+    assert "进入" in body2 or "去科室列表预约" in body2, (
+        "Card disappeared after navigation!"
+    )
     finding("OK", "TriagePersist", "Card persists after navigation")
 
 
@@ -470,13 +540,12 @@ async def test_19_triage_card_link(page: Page):
         finding("WARN", "TriageLink", "No '进入' link on card")
         return
 
-    href = await card_link.get_attribute("href")
     await card_link.click()
     await page.wait_for_timeout(2000)
     url = page.url
     assert "/patient/doctors" in url, f"Wrong nav: {url}"
     assert "dept=" in url, f"No dept in URL: {url}"
-    finding("OK", "TriageLink", f"Card link → doctors with dept param")
+    finding("OK", "TriageLink", "Card link → doctors with dept param")
 
 
 # ══════════════════════════════════════════════
@@ -501,8 +570,13 @@ async def test_20_medicine_search(page: Page):
 @pytest.mark.asyncio
 async def test_21_rapid_navigation(page: Page):
     """快速6页导航 → 不白屏"""
-    paths = ["/patient/departments", "/patient/appointments", "/patient/triage",
-             "/patient/doctors?dept=33&name=心内科", "/patient/doctors/49"]
+    paths = [
+        "/patient/departments",
+        "/patient/appointments",
+        "/patient/triage",
+        "/patient/doctors?dept=33&name=心内科",
+        "/patient/doctors/49",
+    ]
     for p in paths:
         await go_patient(page, p)
         await page.wait_for_timeout(400)
@@ -570,7 +644,11 @@ async def test_25_status_filter_on_appointments(page: Page):
     # Look for status filter buttons/tabs
     body = await page.locator("body").inner_text()
     has_filter = any(w in body for w in ["全部", "进行中", "已完成", "取消"])
-    finding("OK" if has_filter else "INFO", "StatusFilter", f"Status filter: {'visible' if has_filter else 'none'}")
+    finding(
+        "OK" if has_filter else "INFO",
+        "StatusFilter",
+        f"Status filter: {'visible' if has_filter else 'none'}",
+    )
 
     # Click filter buttons if they exist
     for label in ["全部", "进行中", "已完成"]:

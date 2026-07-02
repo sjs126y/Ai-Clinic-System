@@ -9,6 +9,15 @@ interface Message {
   card?: { recommended_department: string; recommended_doctor: string; urgency: string; summary: string; red_flags_checked?: string[]; dept_id?: number };
 }
 
+function renderAgentText(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\n/g, "<br>");
+}
+
 export default function Triage() {
   const [msgs, setMsgs] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -40,8 +49,8 @@ export default function Triage() {
           role: h.role as "user" | "agent",
           content: h.content,
         }));
-        // Restore card from Redis
-        if (d.card && history.length > 0) {
+        // 有卡片就展示，不依赖历史消息（Redis 过期后历史为空但卡片从 DB 兜底）
+        if (d.card) {
           const deptName = d.card.recommended_department || "";
           history.push({
             role: "agent",
@@ -54,6 +63,20 @@ export default function Triage() {
               red_flags_checked: d.card.red_flags_checked || [],
               dept_id: d.card.dept_id || deptMap[deptName],
             }
+          });
+        }
+        // Redis 过期后保留未答问题卡片，回来可继续作答
+        if (d.pending_question) {
+          const q = d.pending_question;
+          history.push({
+            role: "agent",
+            content: q.question || q.message || "",
+            question: {
+              question: q.question || "",
+              header: q.header || "",
+              options: q.options || [],
+              multi_select: q.multi_select || false,
+            },
           });
         }
         if (history.length > 0) setMsgs(history);
@@ -83,7 +106,8 @@ export default function Triage() {
         }
       } else if (d.type === "complete") {
         const deptName = d.data.recommended_department || "";
-        const deptId = deptMap[deptName];
+        // 优先用后端下发的 dept_id，避免 deptMap 异步加载未完成导致链接失效
+        const deptId = d.data.dept_id || deptMap[deptName];
         const cardData = {
           recommended_department: deptName,
           recommended_doctor: d.data.recommended_doctor || "",
@@ -140,7 +164,11 @@ export default function Triage() {
                   ? "bg-blue-600 text-white rounded-br-md"
                   : "bg-gray-100 text-gray-700 rounded-bl-md"
               }`}>
-                {m.content}
+                {m.role === "user" ? (
+                  m.content
+                ) : (
+                  <span dangerouslySetInnerHTML={{ __html: renderAgentText(m.content) }} />
+                )}
 
                 {m.card && (
                   <div className="mt-3 p-4 bg-white rounded-xl border border-blue-200 shadow-sm">

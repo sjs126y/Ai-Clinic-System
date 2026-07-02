@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,6 +55,51 @@ async def list_today_appointments(
     return result.unique().scalars().all()
 
 
+@router.get("/appointments/{appointment_id}")
+async def get_appointment(
+    appointment_id: int,
+    user: User = Depends(require_role(UserRole.DOCTOR)),
+    db: AsyncSession = Depends(get_db),
+):
+    """获取单个预约详情（含处方和就诊记录）"""
+    result = await db.execute(
+        select(Appointment)
+        .options(
+            joinedload(Appointment.prescription).joinedload(Prescription.items),
+            joinedload(Appointment.patient),
+            joinedload(Appointment.department),
+            joinedload(Appointment.visit_record),
+        )
+        .where(Appointment.id == appointment_id)
+    )
+    appt = result.unique().scalar_one_or_none()
+    if not appt:
+        raise HTTPException(status_code=404, detail="预约不存在")
+    doctor_result = await db.execute(select(Doctor).where(Doctor.user_id == user.id))
+    doctor = doctor_result.scalar_one_or_none()
+    if not doctor or appt.doctor_id != doctor.id:
+        raise HTTPException(status_code=403, detail="非本人患者")
+
+    from app.models.visit_record import VisitRecord
+    from app.schemas.appointment import AppointmentDetailOut
+
+    data = AppointmentDetailOut.model_validate(appt).model_dump()
+    visit = (
+        await db.execute(
+            select(VisitRecord).where(VisitRecord.appointment_id == appt.id)
+        )
+    ).scalar_one_or_none()
+    if visit:
+        data["visit_record"] = {
+            "id": visit.id,
+            "diagnosis": visit.diagnosis or "",
+            "chief_complaint": visit.chief_complaint or "",
+            "physical_exam": visit.physical_exam or "",
+            "notes": visit.notes or "",
+        }
+    return data
+
+
 @router.patch("/appointments/{appointment_id}/start-consultation")
 async def start_consultation(
     appointment_id: int,
@@ -74,6 +121,11 @@ async def start_consultation(
     if not appt.can_transition_to(AppointmentStatus.IN_CONSULTATION):
         raise HTTPException(
             status_code=400, detail=f"当前状态不可开始看诊: {appt.status}"
+        )
+
+    if appt.scheduled_date != date.today():
+        raise HTTPException(
+            status_code=400, detail="只能看诊当天的预约"
         )
 
     appt.status = AppointmentStatus.IN_CONSULTATION
@@ -103,38 +155,83 @@ async def create_prescription(
         raise HTTPException(status_code=403, detail="非本人患者")
 
     existing = await db.execute(
-        select(Prescription).where(Prescription.appointment_id == appt.id)
+        select(Prescription)
+        .options(joinedload(Prescription.items))
+        .where(Prescription.appointment_id == appt.id)
     )
-    if existing.scalar_one_or_none():
+    old_pres = existing.unique().scalar_one_or_none()
+
+    # 重开方：复用已有处方，更新医嘱项
+    if old_pres and not old_pres.review_outcome:
+        # 清除旧医嘱项
+        for item in list(old_pres.items):
+            await db.delete(item)
+        await db.flush()
+        pres = old_pres
+        visit = None  # 已有 visit_record，不重复创建
+    elif (
+        old_pres
+        and old_pres.review_outcome
+        and old_pres.review_outcome.value == "BLOCK"
+    ):
+        # 被驳回的处方允许直接重新提交，无需先走 reopen 接口
+        # 保留历史审核记录，重置审核状态
+        if old_pres.review_outcome.value != "PENDING":
+            old_history = dict(old_pres.review_detail or {})
+            old_history["previous_outcome"] = old_pres.review_outcome.value
+            old_history["previous_score"] = old_pres.review_score
+            old_pres.review_detail = old_history
+        old_pres.review_outcome = None
+        old_pres.review_score = None
+        for item in list(old_pres.items):
+            await db.delete(item)
+        await db.flush()
+        pres = old_pres
+        visit = None
+    elif old_pres:
         raise HTTPException(
             status_code=409, detail="该预约已有处方，如需重开请走重开流程"
         )
+    else:
+        pres = None
+        visit = None
 
-    # 创建就诊记录
-    visit = VisitRecord(
-        appointment_id=appt.id,
-        doctor_id=user.id,
-        patient_id=appt.patient_id,
-        diagnosis=req.diagnosis,
-        chief_complaint=req.chief_complaint,
-        physical_exam=req.physical_exam,
-        notes=req.notes,
-    )
-    db.add(visit)
+    # 创建或更新就诊记录
+    if visit is not False:  # None = 需要创建, False = 跳过
+        existing_visit = await db.execute(
+            select(VisitRecord).where(VisitRecord.appointment_id == appt.id)
+        )
+        visit = existing_visit.scalar_one_or_none()
+        if visit:
+            visit.diagnosis = req.diagnosis
+            visit.chief_complaint = req.chief_complaint
+            visit.physical_exam = req.physical_exam
+            visit.notes = req.notes
+        else:
+            visit = VisitRecord(
+                appointment_id=appt.id,
+                doctor_id=user.id,
+                patient_id=appt.patient_id,
+                diagnosis=req.diagnosis,
+                chief_complaint=req.chief_complaint,
+                physical_exam=req.physical_exam,
+                notes=req.notes,
+            )
+            db.add(visit)
     await db.flush()
 
-    prescription = Prescription(
-        appointment_id=appt.id,
-        doctor_id=user.id,
-        patient_id=appt.patient_id,
-    )
-    db.add(prescription)
-    prescription.items = []  # 初始化，阻止后续赋值触发 lazy load
-    await db.flush()
+    if pres is None:
+        pres = Prescription(
+            appointment_id=appt.id,
+            doctor_id=user.id,
+            patient_id=appt.patient_id,
+        )
+        db.add(pres)
+        await db.flush()
 
     for item in req.items:
         pi = PrescriptionItem(
-            prescription_id=prescription.id,
+            prescription_id=pres.id,
             drug_name=item.drug_name,
             dosage=item.dosage,
             frequency=item.frequency,
@@ -151,7 +248,7 @@ async def create_prescription(
     result = await db.execute(
         select(Prescription)
         .options(joinedload(Prescription.items))
-        .where(Prescription.id == prescription.id)
+        .where(Prescription.id == pres.id)
     )
     full_prescription = result.unique().scalar_one()
 
@@ -160,6 +257,48 @@ async def create_prescription(
     run_ai_review.delay(full_prescription.id)
 
     return full_prescription
+
+
+@router.get("/prescriptions/{prescription_id}")
+async def get_prescription(
+    prescription_id: int,
+    user: User = Depends(require_role(UserRole.DOCTOR)),
+    db: AsyncSession = Depends(get_db),
+):
+    """获取处方详情（含医嘱项和审核记录）"""
+    pres = (
+        (
+            await db.execute(
+                select(Prescription)
+                .options(joinedload(Prescription.items))
+                .where(Prescription.id == prescription_id)
+            )
+        )
+        .unique()
+        .scalar_one_or_none()
+    )
+    if not pres:
+        raise HTTPException(status_code=404, detail="处方不存在")
+    if pres.doctor_id != user.id:
+        raise HTTPException(status_code=403, detail="无权查看")
+    # 加载关联的就诊记录（诊断/主诉/查体/备注）
+    from app.models.visit_record import VisitRecord
+
+    visit = (
+        await db.execute(
+            select(VisitRecord).where(VisitRecord.appointment_id == pres.appointment_id)
+        )
+    ).scalar_one_or_none()
+    from app.schemas.prescription import PrescriptionOut
+
+    result = PrescriptionOut.model_validate(pres)
+    merged = result.model_dump()
+    if visit:
+        merged["diagnosis"] = visit.diagnosis
+        merged["chief_complaint"] = visit.chief_complaint
+        merged["physical_exam"] = visit.physical_exam
+        merged["notes"] = visit.notes
+    return merged
 
 
 @router.get("/prescriptions/{prescription_id}/review")
@@ -184,6 +323,7 @@ async def get_review_result(
 
     return {
         "id": prescription.id,
+        "appointment_id": prescription.appointment_id,
         "review_outcome": (
             prescription.review_outcome.value
             if prescription.review_outcome
@@ -221,12 +361,16 @@ async def reopen_prescription(
     db: AsyncSession = Depends(get_db),
 ):
     pres = (
-        await db.execute(
-            select(Prescription)
-            .options(joinedload(Prescription.items))
-            .where(Prescription.id == prescription_id)
+        (
+            await db.execute(
+                select(Prescription)
+                .options(joinedload(Prescription.items))
+                .where(Prescription.id == prescription_id)
+            )
         )
-    ).scalar_one_or_none()
+        .unique()
+        .scalar_one_or_none()
+    )
     if not pres:
         raise HTTPException(status_code=404, detail="处方不存在")
     if pres.doctor_id != user.id:
@@ -240,18 +384,45 @@ async def reopen_prescription(
     if not appt:
         raise HTTPException(status_code=404, detail="关联预约不存在")
 
+    # 加载就诊记录获取诊断/主诉/查体/备注
+    from app.models.visit_record import VisitRecord
+
+    visit = (
+        await db.execute(
+            select(VisitRecord).where(VisitRecord.appointment_id == appt.id)
+        )
+    ).scalar_one_or_none()
+
+    # 保留历史审核记录，只重置审核状态
+    if pres.review_outcome and pres.review_outcome.value != "PENDING":
+        old_history = dict(pres.review_detail or {})
+        old_history["previous_outcome"] = pres.review_outcome.value
+        old_history["previous_score"] = pres.review_score
+        pres.review_detail = old_history
     pres.review_outcome = None
     pres.review_score = None
-    pres.review_detail = None
-
-    from app.tasks.review_tasks import run_ai_review
-
-    run_ai_review.delay(prescription_id)
+    await db.commit()
 
     return {
         "id": pres.id,
         "status": "reopened",
         "block_count": appt.block_count,
+        "previous": {
+            "diagnosis": visit.diagnosis or "" if visit else "",
+            "chief_complaint": visit.chief_complaint or "" if visit else "",
+            "physical_exam": visit.physical_exam or "" if visit else "",
+            "notes": visit.notes or "" if visit else "",
+            "items": [
+                {
+                    "drug_name": i.drug_name,
+                    "dosage": i.dosage or "",
+                    "frequency": i.frequency or "",
+                    "duration": i.duration or "",
+                    "type": i.type,
+                }
+                for i in pres.items
+            ],
+        },
     }
 
 
@@ -269,7 +440,7 @@ async def dispense_appointment(
         .options(joinedload(Appointment.prescription).joinedload(Prescription.items))
         .where(Appointment.id == appointment_id)
     )
-    appt = result.scalar_one_or_none()
+    appt = result.unique().scalar_one_or_none()
     if not appt:
         raise HTTPException(status_code=404, detail="预约不存在")
     if appt.status != AppointmentStatus.DISPENSING:

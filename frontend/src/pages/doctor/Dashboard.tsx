@@ -34,11 +34,6 @@ export default function Dashboard() {
     return () => clearInterval(timer);
   }, []);
 
-  const act = async (fn: () => Promise<any>, label: string) => {
-    try { await fn(); setMsg(`操作成功：${label}`); load(); }
-    catch { setMsg(`操作失败：${label}`); }
-  };
-
   const urgencyBadge = (u: string) => {
     if (u === "emergency") return "bg-red-100 text-red-700";
     if (u === "high") return "bg-orange-100 text-orange-700";
@@ -161,12 +156,22 @@ export default function Dashboard() {
                     </button>
                   )}
                   {a.status === "IN_CONSULTATION" && (
-                    <Link
-                      to={`/doctor/prescription/${a.id}`}
-                      className="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-green-700 transition-colors text-center"
-                    >
-                      开处方
-                    </Link>
+                    <div className="flex flex-col gap-1">
+                      {a.prescription?.review_outcome === "BLOCK" && (
+                        <Link
+                          to={`/doctor/review/${a.prescription.id}`}
+                          className="border border-red-200 text-red-600 px-4 py-2 rounded-xl text-sm hover:bg-red-50 transition-colors text-center"
+                        >
+                          查看驳回详情
+                        </Link>
+                      )}
+                      <Link
+                        to={`/doctor/prescription/${a.id}`}
+                        className="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-green-700 transition-colors text-center"
+                      >
+                        开处方
+                      </Link>
+                    </div>
                   )}
                   {a.status === "PRESCRIPTION_REVIEW" && a.prescription?.id && (
                     <Link
@@ -176,7 +181,7 @@ export default function Dashboard() {
                       AI 审核中...
                     </Link>
                   )}
-                  {a.prescription?.id && !["IN_CONSULTATION", "CONFIRMED"].includes(a.status) && (
+                  {a.prescription?.id && !["IN_CONSULTATION", "CONFIRMED", "PRESCRIPTION_REVIEW"].includes(a.status) && (
                     <Link
                       to={`/doctor/review/${a.prescription.id}`}
                       className="border border-gray-200 text-gray-600 px-4 py-2 rounded-xl text-sm hover:bg-gray-50 transition-colors text-center"

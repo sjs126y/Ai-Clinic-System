@@ -27,17 +27,41 @@ async def test():
         ).json()["access_token"]
         p_h = {"Authorization": f"Bearer {p_token}"}
 
-        sch = (
-            await c.get(
-                "http://localhost:8002/api/patient/schedules?doctor_id=49", headers=p_h
-            )
+        # Find a doctor with available schedules (prefer 心内科 which has most schedules)
+        depts = (
+            await c.get("http://localhost:8002/api/patient/departments", headers=p_h)
         ).json()
-        sched = [s for s in sch if s["available"] > 0][0]
+        # Sort: 心内科 first, then the rest
+        depts.sort(key=lambda d: (0 if "心内" in d.get("name", "") else 1, d["name"]))
+        doc = None
+        sched = None
+        for dept in depts:
+            docs = (
+                await c.get(
+                    f"http://localhost:8002/api/patient/doctors?department_id={dept['id']}",
+                    headers=p_h,
+                )
+            ).json()
+            for d in docs:
+                sch = (
+                    await c.get(
+                        f"http://localhost:8002/api/patient/schedules?doctor_id={d['id']}&days=14",
+                        headers=p_h,
+                    )
+                ).json()
+                avail = [s for s in sch if s["available"] > 0]
+                if avail:
+                    doc = d
+                    sched = avail[0]
+                    break
+            if sched:
+                break
+        assert doc is not None and sched is not None, "No available schedules found"
         r = await c.post(
             "http://localhost:8002/api/patient/appointments",
             json={
-                "doctor_id": 49,
-                "department_id": 33,
+                "doctor_id": doc["id"],
+                "department_id": doc["department_id"],
                 "schedule_id": sched["id"],
                 "scheduled_date": sched["date"],
                 "period": sched["period"],
@@ -47,10 +71,11 @@ async def test():
         appt_id = r.json()["id"]
         print(f"Appointment: {appt_id}")
 
+        doc_user = doc["user"]
         d_token = (
             await c.post(
                 "http://localhost:8002/api/auth/login",
-                json={"email": "d_张心远@clinic.ai", "password": "123456"},
+                json={"email": doc_user["email"], "password": "123456"},
             )
         ).json()["access_token"]
         d_h = {"Authorization": f"Bearer {d_token}"}

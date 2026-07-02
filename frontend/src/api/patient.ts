@@ -38,7 +38,7 @@ export const patientApi = {
     api.post(`/patient/triage/answer`, null, { params: { answer } }),
   getTriageHistory: () => api.get("/patient/triage/history"),
   clearTriageHistory: () => api.delete("/patient/triage/history"),
-  searchMedicines: (params?: { search?: string; category?: string }) =>
+  searchMedicines: (params?: { search?: string; category?: string; limit?: number }) =>
     api.get("/patient/medicines", { params }),
   createPayment: (data: { appointment_id: number; type: string }) =>
     api.post("/payment/create", data),

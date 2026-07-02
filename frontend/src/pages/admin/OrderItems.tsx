@@ -105,7 +105,7 @@ export default function OrderItems() {
       resetForm();
       load();
     } catch (e: any) {
-      setMsg(e?.response?.data?.detail || "操作失败");
+      setMsg(e?.response?.data?.detail || `操作失败 (${e?.response?.status || "网络错误"})`);
     }
   };
 
@@ -116,7 +116,7 @@ export default function OrderItems() {
       setMsg("已删除");
       load();
     } catch (e: any) {
-      setMsg(e?.response?.data?.detail || "删除失败");
+      setMsg(e?.response?.data?.detail || `删除失败 (${e?.response?.status || "网络错误"})`);
     }
   };
 

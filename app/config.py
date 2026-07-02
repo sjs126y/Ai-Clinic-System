@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://clinic:clinic123@localhost:5432/ai_clinic"
 
     # Redis
-    redis_url: str = "redis://localhost:6379/0?protocol=2"
+    redis_url: str = "redis://localhost:6380/0?protocol=2"
 
     # JWT
     jwt_secret: str = "change-me"
@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # Rate limiting
     rate_login_max: int = 20
     rate_triage_max: int = 10
+
+    # Agent 强度模式: fast / balanced / thorough / review
+    agent_mode: str = "balanced"
 
     # App
     app_host: str = "0.0.0.0"

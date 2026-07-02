@@ -1,0 +1,203 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/*, fix/*]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ── Lint + API tests (fast, ~2 min) ──
+  lint-and-api:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: clinic
+          POSTGRES_PASSWORD: clinic123
+          POSTGRES_DB: ai_clinic
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://clinic:clinic123@localhost:5432/ai_clinic
+      REDIS_URL: redis://localhost:6380/0
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --dev
+      - run: uv run alembic upgrade head
+      - run: uv run python -m app.seed
+      - name: Lint (ruff)
+        run: uv run ruff check .
+      - name: API tests
+        run: uv run pytest tests/test_api.py -v
+
+  # ── Frontend E2E (Playwright, ~10 min) ──
+  frontend-e2e:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: clinic
+          POSTGRES_PASSWORD: clinic123
+          POSTGRES_DB: ai_clinic
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://clinic:clinic123@localhost:5432/ai_clinic
+      REDIS_URL: redis://localhost:6380/0
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: uv python install 3.12
+      - run: uv sync --dev
+      - run: uv run alembic upgrade head
+      - run: uv run python -m app.seed
+
+      # Create preset test account
+      - run: |
+          uv run python -c "
+          import httpx, asyncio
+          async def main():
+              async with httpx.AsyncClient() as c:
+                  await c.post('http://localhost:8002/api/auth/register', json={
+                      'email': 'patient@clinic.ai', 'password': '123456',
+                      'name': '测试患者', 'role': 'patient'
+                  })
+          asyncio.run(main())
+          "
+
+      # Install frontend deps + Playwright browsers
+      - run: cd frontend && npm install
+      - run: npx playwright install chromium --with-deps
+
+      # Start backend + Vite
+      - run: uv run uvicorn app.main:app --host 0.0.0.0 --port 8002 &
+      - run: cd frontend && npx vite --port 5174 --strictPort &
+
+      # Wait for services
+      - run: |
+          for i in $(seq 1 30); do
+            curl -s http://localhost:8002/health && break
+            sleep 2
+          done
+          for i in $(seq 1 30); do
+            curl -s http://localhost:5174 && break
+            sleep 2
+          done
+
+      - name: Frontend tests (Playwright)
+        run: uv run pytest tests/test_frontend.py tests/test_frontend_audit.py tests/test_frontend_ux.py tests/test_patient_flows.py tests/test_admin_flows.py tests/test_patient_journey.py -v
+
+  # ── Celery async review (~5 min, needs API key) ──
+  celery-pipeline:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.DEEPSEEK_API_KEY != '' }}
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: clinic
+          POSTGRES_PASSWORD: clinic123
+          POSTGRES_DB: ai_clinic
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://clinic:clinic123@localhost:5432/ai_clinic
+      REDIS_URL: redis://localhost:6380/0
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+
+      - run: uv python install 3.12
+      - run: uv sync --dev
+      - run: uv run alembic upgrade head
+      - run: uv run python -m app.seed
+
+      # Start backend + Celery solo worker
+      - run: uv run uvicorn app.main:app --host 0.0.0.0 --port 8002 &
+      - run: uv run celery -A app.celery_app worker --pool=solo --loglevel=info &
+
+      - run: |
+          for i in $(seq 1 30); do
+            curl -s http://localhost:8002/health && break
+            sleep 2
+          done
+
+      - name: Celery pipeline test
+        run: uv run pytest tests/test_celery_pipeline.py -v -s
+        timeout-minutes: 10
+
+  # ── Type check ──
+  type-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv sync --dev
+      - name: Type check (mypy)
+        run: uv run mypy app/ --ignore-missing-imports
+        continue-on-error: true

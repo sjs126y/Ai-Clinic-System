@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from fastapi import Request, HTTPException
 
+from app.config import settings
+
 
 class RateLimiter:
     """可配置限流器工厂，避免 lambda 导致的 FastAPI 参数解析问题"""
 
-    def __init__(self, key_prefix: str = "rate", max_requests: int = 60, window_seconds: int = 60):
+    def __init__(
+        self, key_prefix: str = "rate", max_requests: int = 60, window_seconds: int = 60
+    ):
         self.key_prefix = key_prefix
         self.max_requests = max_requests
         self.window_seconds = window_seconds
@@ -35,8 +39,10 @@ class RateLimiter:
             raise HTTPException(status_code=429, detail="请求过于频繁，请稍后再试")
 
 
-from app.config import settings
-
 # 预设实例（可通过环境变量 RATE_LOGIN_MAX / RATE_TRIAGE_MAX 配置）
-login_limiter = RateLimiter("login", max_requests=settings.rate_login_max, window_seconds=60)
-triage_limiter = RateLimiter("triage", max_requests=settings.rate_triage_max, window_seconds=60)
+login_limiter = RateLimiter(
+    "login", max_requests=settings.rate_login_max, window_seconds=60
+)
+triage_limiter = RateLimiter(
+    "triage", max_requests=settings.rate_triage_max, window_seconds=60
+)

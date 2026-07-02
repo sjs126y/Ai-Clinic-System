@@ -57,15 +57,15 @@ export default function AppointmentDetail() {
     if (!id) return;
     patientApi.getAppointmentDetail(Number(id))
       .then(r => { setDetail(r.data); setLoading(false); })
-      .catch(() => { setError("无法加载预约详情"); setLoading(false); });
+      .catch((e: any) => { setError(e?.response?.data?.detail || "无法加载预约详情"); setLoading(false); });
   }, [id]);
 
   const cancel = async () => {
     if (!detail) return;
     try {
       await patientApi.cancelAppointment(detail.id);
-      setDetail({ ...detail, status: "PENDING" });
-    } catch { setError("取消失败"); }
+      setDetail({ ...detail, status: "CANCELLED" });
+    } catch (e: any) { setError(e?.response?.data?.detail || "取消失败"); }
   };
 
   const pickup = async () => {
@@ -73,7 +73,7 @@ export default function AppointmentDetail() {
     try {
       await patientApi.pickupAppointment(detail.id);
       setDetail({ ...detail, status: "DISPENSED" });
-    } catch { setError("取药确认失败"); }
+    } catch (e: any) { setError(e?.response?.data?.detail || "取药确认失败"); }
   };
 
   const pay = async (type: string) => {
@@ -234,10 +234,40 @@ export default function AppointmentDetail() {
               );
             })}
           </div>
-          {d.prescription.review_outcome && (
-            <p className={`text-sm mt-3 px-3 py-2 rounded-lg ${d.prescription.review_outcome === "NORMAL" ? "bg-green-50 text-green-700" : d.prescription.review_outcome === "WARNING" ? "bg-yellow-50 text-yellow-700" : "bg-red-50 text-red-700"}`}>
-              AI 审核：{d.prescription.review_outcome}{d.prescription.review_score != null ? ` (${d.prescription.review_score}/10)` : ""}
-            </p>
+          {d.prescription && d.prescription.review_outcome && (
+            <div>
+              <p className={`text-sm mt-3 px-3 py-2 rounded-lg ${d.prescription.review_outcome === "NORMAL" ? "bg-green-50 text-green-700" : d.prescription.review_outcome === "WARNING" ? "bg-yellow-50 text-yellow-700" : "bg-red-50 text-red-700"}`}>
+                AI 审核：{d.prescription.review_outcome}{d.prescription.review_score != null ? ` (${d.prescription.review_score}/10)` : ""}
+              </p>
+              {/* 三辩详情 */}
+              {d.prescription.review_detail?.a_conclusion && (
+                <details className="mt-2 bg-white rounded-xl border border-gray-100 p-3">
+                  <summary className="text-xs text-blue-600 cursor-pointer font-medium">查看 AI 审核详情</summary>
+                  <div className="mt-2 space-y-2 text-xs">
+                    {(["a_conclusion", "b_conclusion", "c_conclusion"] as const).map((key, i) => {
+                      const labels = ["审核官初审", "反驳官挑战", "裁判官裁决"];
+                      const pres = d.prescription;
+                      if (!pres?.review_detail?.[key]) return null;
+                      const data = pres.review_detail[key];
+                      const issues = data?.issues || data?.findings || [];
+                      const summary = data?.summary || data?.conclusion || "";
+                      const risk = data?.risk_level || data?.risk || "";
+                      return (
+                        <div key={key}>
+                          <p className="font-medium text-gray-600 mb-1">{labels[i]}{risk ? ` (${risk})` : ""}</p>
+                          {Array.isArray(issues) && issues.length > 0 && (
+                            <ul className="list-disc pl-4 space-y-0.5">{issues.map((iss: any, j: number) => (
+                              <li key={j} className="text-gray-500">{typeof iss === "string" ? iss : (iss.description || iss.issue || iss.drug_pair || JSON.stringify(iss))}</li>
+                            ))}</ul>
+                          )}
+                          {summary && <p className="text-gray-500 italic mt-1">{summary}</p>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -289,6 +319,12 @@ export default function AppointmentDetail() {
 
       {/* Actions */}
       <div className="flex gap-3 flex-wrap">
+        {/* TRIAGE 状态 — 取消预问诊 */}
+        {d.status === "TRIAGE" && (
+          <button onClick={cancel} className="flex-1 border border-red-200 text-red-600 py-4 rounded-xl text-sm font-medium hover:bg-red-50 transition-colors">
+            取消预问诊
+          </button>
+        )}
         {/* 支付挂号费 — PENDING 状态 */}
         {d.status === "PENDING" && (
           <>

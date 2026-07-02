@@ -4,7 +4,7 @@ import { doctorApi } from "../../api/doctor";
 import { patientApi } from "../../api/patient";
 
 interface OrdItem {
-  type: string;  // drug / exam / infusion / therapy / referral
+  type: string;
   drug_name: string; dosage: string; frequency: string; duration: string;
   extra: Record<string, string>;
 }
@@ -50,17 +50,32 @@ const ITEM_TYPES: Record<string, { label: string; icon: string; color: string; f
   },
 };
 
+const CATEGORY_TYPE_MAP: Record<string, string> = {
+  "检查项目": "exam",
+  "治疗项目": "therapy",
+  "输液": "infusion",
+  "转诊科室": "referral",
+};
+
+const NON_DRUG_CATEGORIES = new Set(["检查项目", "治疗项目", "输液", "转诊科室"]);
+
+const TYPE_SEARCH_CATEGORY: Record<string, string> = {
+  infusion: "输液",
+  exam: "检查项目",
+  therapy: "治疗项目",
+  referral: "转诊科室",
+};
+
 function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
   index: number; item: OrdItem; onUpdate: (i: number, f: string, v: string) => void;
   onRemove: (i: number) => void; canRemove: boolean;
 }) {
-  const [query, setQuery] = useState(item.drug_name);
   const [results, setResults] = useState<Medicine[]>([]);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(0);
   const [searching, setSearching] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout>>();
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -76,20 +91,31 @@ function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
     setSearching(true);
     timerRef.current = setTimeout(async () => {
       try {
-        const r = await patientApi.searchMedicines({ search: q.trim() });
-        setResults(r.data.slice(0, 8));
-        setOpen(r.data.length > 0);
+        const category = TYPE_SEARCH_CATEGORY[item.type] || "";
+        const limit = item.type === "drug" ? 40 : 20;
+        const r = await patientApi.searchMedicines({ search: q.trim(), category, limit });
+        let list: Medicine[] = r.data;
+        if (item.type === "drug") {
+          list = list.filter((m) => !NON_DRUG_CATEGORIES.has(m.category));
+        }
+        setResults(list.slice(0, 8));
+        setOpen(list.length > 0);
         setSelected(0);
       } catch { setResults([]); }
       setSearching(false);
     }, 300);
-  }, []);
+  }, [item.type]);
 
   const selectDrug = (m: Medicine) => {
+    const targetType = CATEGORY_TYPE_MAP[m.category] || item.type;
+    if (targetType !== item.type) {
+      onUpdate(index, "type", targetType);
+    }
     onUpdate(index, "drug_name", m.name);
-    if (!item.dosage && m.common_dosage) onUpdate(index, "dosage", m.common_dosage);
-    if (!item.frequency && m.common_frequency) onUpdate(index, "frequency", m.common_frequency);
-    setQuery(m.name);
+    if ((targetType === "drug" || targetType === "infusion")) {
+      if (!item.dosage && m.common_dosage) onUpdate(index, "dosage", m.common_dosage);
+      if (!item.frequency && m.common_frequency) onUpdate(index, "frequency", m.common_frequency);
+    }
     setOpen(false);
   };
 
@@ -102,7 +128,13 @@ function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
   };
 
   const t = ITEM_TYPES[item.type] || ITEM_TYPES.drug;
-  const categoryMap: Record<string, string> = { drug: "", infusion: "", exam: "检查项目", therapy: "治疗项目", referral: "转诊科室" };
+
+  // 切换类型时清空搜索下拉，避免旧类型结果残留
+  useEffect(() => {
+    setResults([]);
+    setOpen(false);
+    setSelected(0);
+  }, [item.type]);
 
   return (
     <div className={`rounded-2xl border p-4 shadow-sm ${t.color}`}>
@@ -127,24 +159,26 @@ function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
         </div>
       </div>
 
-      {/* Name — searchable for all types, filtered by category */}
+      {/* Name field — 统一搜索，按当前类型过滤 */}
       <div ref={containerRef} className="relative mb-3">
         <input
           className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-200"
-          placeholder={item.type === "drug" ? "搜索药品名..." : item.type === "infusion" ? "搜索药品/液体名..." : item.type === "exam" ? "搜索检查项目..." : item.type === "therapy" ? "搜索治疗项目..." : "搜索转诊科室..."}
-          value={query}
-          onChange={e => { setQuery(e.target.value); onUpdate(index, "drug_name", e.target.value); doSearch(e.target.value); }}
+          placeholder={
+            item.type === "drug" ? "搜索药品名..." :
+            item.type === "infusion" ? "搜索输液名..." :
+            item.type === "exam" ? "搜索检查项目..." :
+            item.type === "therapy" ? "搜索治疗项目..." :
+            item.type === "referral" ? "搜索转诊科室..." : "搜索名称..."
+          }
+          value={item.drug_name}
+          onChange={e => { onUpdate(index, "drug_name", e.target.value); doSearch(e.target.value); }}
           onFocus={() => { if (results.length > 0) setOpen(true); }}
           onKeyDown={handleKey}
         />
-        {searching && query.trim() && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">搜索中...</span>}
+        {searching && item.drug_name.trim() && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">搜索中...</span>}
         {open && results.length > 0 && (
           <div className="absolute z-10 top-full mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden max-h-64 overflow-y-auto">
-            {results.filter(m => {
-              const NON_DRUG = ["检查项目", "治疗项目", "转诊科室"];
-              if (item.type === "drug" || item.type === "infusion") return !NON_DRUG.includes(m.category);
-              return m.category === categoryMap[item.type];
-            }).map((m, i) => (
+            {results.map((m, i) => (
               <button key={m.id} type="button"
                 className={`w-full text-left px-4 py-3 hover:bg-blue-50 transition-colors flex items-center gap-3 border-b border-gray-50 last:border-0 ${i === selected ? "bg-blue-50" : ""}`}
                 onClick={() => selectDrug(m)} onMouseEnter={() => setSelected(i)}>
@@ -154,7 +188,7 @@ function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
                 </div>
                 <div className="text-right flex-shrink-0">
                   <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded">{m.category}</span>
-                  {m.common_dosage !== "—" && <p className="text-xs text-gray-400 mt-1">{m.common_dosage} · {m.common_frequency}</p>}
+                  <p className="text-xs text-gray-400 mt-1">{m.common_dosage} · {m.common_frequency}</p>
                 </div>
               </button>
             ))}
@@ -171,7 +205,6 @@ function OrdItemCard({ index, item, onUpdate, onRemove, canRemove }: {
             placeholder={f.placeholder}
             value={item.extra?.[f.key] || (f.key === "dosage" || f.key === "frequency" || f.key === "duration" ? (item as any)[f.key] || "" : "")}
             onChange={e => {
-              // dosage/frequency/duration go to top-level, others go to extra
               if (f.key === "dosage" || f.key === "frequency" || f.key === "duration") {
                 onUpdate(index, f.key, e.target.value);
               } else {
@@ -195,20 +228,81 @@ export default function PrescriptionForm() {
   const [items, setItems] = useState<OrdItem[]>([{ type: "drug", drug_name: "", dosage: "", frequency: "", duration: "", extra: {} }]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
 
-  const add = () => setItems([...items, { type: "drug", drug_name: "", dosage: "", frequency: "", duration: "", extra: {} }]);
-  const remove = (i: number) => { if (items.length <= 1) return; setItems(items.filter((_, idx) => idx !== i)); };
+  const draftKey = `prescription_draft_${apptId}`;
+
+  // 加载已有的就诊记录和处方（驳回重开时恢复数据）；先同步读草稿，再用后端数据补全草稿中未填的字段
+  useEffect(() => {
+    let cancelled = false;
+
+    // 1) 同步读草稿，减少白屏/空值时间
+    let draftLoaded = false;
+    let draftItems: OrdItem[] | null = null;
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d.diagnosis != null) { setDiagnosis(d.diagnosis); draftLoaded = true; }
+        if (d.chiefComplaint != null) { setChiefComplaint(d.chiefComplaint); draftLoaded = true; }
+        if (d.physicalExam != null) { setPhysicalExam(d.physicalExam); draftLoaded = true; }
+        if (d.notes != null) { setNotes(d.notes); draftLoaded = true; }
+        if (Array.isArray(d.items) && d.items.length > 0) { setItems(d.items); draftItems = d.items; draftLoaded = true; }
+      }
+    } catch { /* 草稿损坏忽略 */ }
+
+    // 2) 异步查后端，仅补全草稿里没有的字段，保护用户已修改的内容
+    (async () => {
+      try {
+        const r = await doctorApi.getAppointment(Number(apptId));
+        if (cancelled) return;
+        const appt = r.data;
+        const vr = appt?.visit_record;
+        if (!draftLoaded) {
+          if (vr?.diagnosis) setDiagnosis(vr.diagnosis);
+          if (vr?.chief_complaint) setChiefComplaint(vr.chief_complaint);
+          if (vr?.physical_exam) setPhysicalExam(vr.physical_exam);
+          if (vr?.notes) setNotes(vr.notes);
+        }
+        if (!draftItems && appt?.prescription?.items?.length > 0) {
+          setItems(appt.prescription.items.map((i: any) => ({
+            type: i.type || "drug",
+            drug_name: i.drug_name || "",
+            dosage: i.dosage || "",
+            frequency: i.frequency || "",
+            duration: i.duration || "",
+            extra: i.extra || {},
+          })));
+        }
+      } catch { /* 加载失败不阻塞，用户手动填写 */ }
+      if (!cancelled) setLoaded(true);
+    })();
+    return () => { cancelled = true; };
+  }, [apptId, draftKey]);
+
+  // 草稿持久化
+  useEffect(() => {
+    if (!loaded) return;
+    localStorage.setItem(
+      draftKey,
+      JSON.stringify({ diagnosis, chiefComplaint, physicalExam, notes, items })
+    );
+  }, [diagnosis, chiefComplaint, physicalExam, notes, items, loaded, draftKey]);
+
+  const add = () => setItems(prev => [...prev, { type: "drug", drug_name: "", dosage: "", frequency: "", duration: "", extra: {} }]);
+  const remove = (i: number) => setItems(prev => prev.length <= 1 ? prev : prev.filter((_, idx) => idx !== i));
   const update = (i: number, f: string, v: string) => {
-    const next = [...items];
-    if (f === "type") {
-      // Reset fields on type change
-      next[i] = { type: v, drug_name: "", dosage: "", frequency: "", duration: "", extra: {} };
-    } else if (f === "extra") {
-      try { next[i] = { ...next[i], extra: JSON.parse(v) }; } catch { next[i] = { ...next[i], extra: next[i].extra }; }
-    } else {
-      next[i] = { ...next[i], [f]: v };
-    }
-    setItems(next);
+    setItems(prev => {
+      const next = [...prev];
+      if (f === "type") {
+        next[i] = { type: v, drug_name: "", dosage: "", frequency: "", duration: "", extra: {} };
+      } else if (f === "extra") {
+        try { next[i] = { ...next[i], extra: JSON.parse(v) }; } catch { next[i] = { ...next[i], extra: next[i].extra }; }
+      } else {
+        next[i] = { ...next[i], [f]: v };
+      }
+      return next;
+    });
   };
 
   const submit = async () => {
@@ -221,13 +315,14 @@ export default function PrescriptionForm() {
         appointment_id: Number(apptId),
         diagnosis, chief_complaint: chiefComplaint, physical_exam: physicalExam, notes,
         items: validItems.map(i => ({
-            drug_name: i.drug_name,
-            dosage: i.dosage, frequency: i.frequency, duration: i.duration || null,
-            type: i.type,
-            extra: Object.keys(i.extra || {}).length > 0 ? i.extra : null,
-          })),
+          drug_name: i.drug_name,
+          dosage: i.dosage, frequency: i.frequency, duration: i.duration || null,
+          type: i.type,
+          extra: Object.keys(i.extra || {}).length > 0 ? i.extra : null,
+        })),
       };
       const r = await doctorApi.createPrescription(body);
+      localStorage.removeItem(draftKey);
       nav(`/doctor/review/${r.data.id}`);
     } catch (e: any) {
       setError(e?.response?.data?.detail || "提交失败");
@@ -274,7 +369,7 @@ export default function PrescriptionForm() {
       {/* Order Items */}
       <div className="space-y-3">
         {items.map((item, i) => (
-          <OrdItemCard key={`${i}-${item.type}`} index={i} item={item} onUpdate={update} onRemove={remove} canRemove={items.length > 1} />
+          <OrdItemCard key={i} index={i} item={item} onUpdate={update} onRemove={remove} canRemove={items.length > 1} />
         ))}
       </div>
 
